@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
+import { useTheme } from '../hooks/useTheme';
+import Logo from '../components/Logo';
 
 // Connexion + inscription. Un nouvel inscrit arrive sur un écran vide : un super admin doit
 // l'ajouter à un groupe pour qu'il voie quelque chose.
 export default function LoginPage() {
   const { login, register } = useAuth();
+  const { theme } = useTheme();
   const [mode, setMode]         = useState('login');   // 'login' | 'register'
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -38,8 +41,8 @@ export default function LoginPage() {
   return (
     <div className="auth-wrap">
       <form className="auth-card" onSubmit={submit}>
-        <div className="auth-emblem">🔮</div>
-        <h1 className="auth-title">Delice_TV</h1>
+        <div className="auth-emblem"><Logo size={60} /></div>
+        <h1 className="auth-title">{theme.name}</h1>
         <div className="auth-divider"><span>✦</span></div>
 
         <div className="auth-tabs" role="tablist">

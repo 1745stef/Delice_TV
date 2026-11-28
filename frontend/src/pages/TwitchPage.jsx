@@ -1,10 +1,16 @@
-// Module « twitch » : visible seulement pour les groupes à qui le super admin l'a donné
-// (ex. le groupe Streamer). La liaison du compte Twitch viendra plus tard.
+import ObsPanel from './ObsPanel';
+
+// Onglet Twitch (droit « Twitch ») : connexion à OBS pour le son déclenché par les admins.
+// Aucun passage par les paramètres. La liaison du compte Twitch viendra ici.
 export default function TwitchPage() {
   return (
-    <div className="panel">
-      <h2 className="panel-title">📺 Compte Twitch</h2>
-      <p className="muted">Bientôt : tu pourras lier ton compte Twitch ici.</p>
+    <div className="panel wide">
+      <h2 className="panel-title">📺 Twitch</h2>
+      <ObsPanel />
+      <div className="obs-panel">
+        <h3 className="obs-title">🟣 Compte Twitch</h3>
+        <p className="muted small">Bientôt : lier ton compte Twitch.</p>
+      </div>
     </div>
   );
 }

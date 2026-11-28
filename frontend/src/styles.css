@@ -663,3 +663,105 @@ select.input { cursor: pointer; }
   .image-slot-preview { width: 100%; height: 120px; }
   .module-row.sub { margin-left: 16px; }
 }
+
+/* ═══ OBS : connexion du streamer, bouton de son, pastille ═══════════════════ */
+.obs-panel { display: flex; flex-direction: column; gap: 14px; }
+.obs-title { margin: 0; font-family: var(--font-title); font-size: .95rem; letter-spacing: .08em; text-transform: uppercase; color: var(--gold-light); }
+.obs-status { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--gold-dim); background: rgba(0,0,0,.2); }
+.obs-status.on  { border-color: var(--gold-light); background: rgba(212,175,55,.1); }
+.obs-status.bad { border-color: var(--red-bright); }
+.obs-status-detail { font-size: .92rem; color: #ffb3b3; font-weight: 600; }
+.obs-form { display: grid; grid-template-columns: 1fr 110px; gap: 12px; }
+.obs-form .obs-pw { grid-column: 1 / -1; }
+.obs-sound { display: flex; flex-direction: column; gap: 12px; padding-top: 6px; border-top: 1px solid rgba(212,175,55,.2); }
+.obs-tests { display: flex; flex-wrap: wrap; gap: 14px 18px; align-items: center; }
+.obs-help { border: 1px solid rgba(212,175,55,.25); border-radius: 10px; padding: 10px 14px; background: rgba(0,0,0,.15); }
+.obs-help summary { cursor: pointer; font-family: var(--font-title); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--gold-light); }
+.obs-help ol { margin: 10px 0 6px; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.notice.bad { border-color: var(--red-bright); color: #ffb3b3; background: rgba(163,18,31,.15); }
+
+.obs-btn-wrap { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.obs-online { font-size: .8rem; color: var(--muted); font-weight: 700; white-space: nowrap; }
+.obs-online.online { color: var(--gold-light); text-shadow: 0 0 8px rgba(243,217,122,.6); }
+.obs-online.partial { color: #d4a437; }
+.obs-msg { font-size: .85rem; font-weight: 700; }
+.obs-msg.ok  { color: var(--gold-light); }
+.obs-msg.err { color: #ff9a9a; }
+
+.obs-chip { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-title); font-size: .66rem; font-weight: 700; letter-spacing: .1em; color: var(--muted); background: transparent; border: 1px solid var(--gold-dim); border-radius: 999px; padding: 5px 10px; cursor: pointer; }
+.obs-chip:hover { border-color: var(--gold-light); }
+.obs-dot { width: 9px; height: 9px; border-radius: 50%; background: #5b4a3a; }
+.obs-chip.on { color: var(--gold-light); border-color: var(--gold); }
+.obs-chip.on .obs-dot { background: var(--gold-light); box-shadow: 0 0 0 3px rgba(243,217,122,.25), 0 0 10px rgba(243,217,122,.7); }
+.obs-chip.connecting .obs-dot { background: #d4a437; animation: pulseGlow 1.2s ease-in-out infinite; }
+.obs-chip.error .obs-dot { background: var(--red-bright); }
+
+@media (max-width: 600px) {
+  .obs-form { grid-template-columns: 1fr; }
+  .obs-chip { padding: 4px 8px; }
+}
+
+/* ═══ Aspect visuel : arrière-plan, logo ═════════════════════════════════════ */
+.site-bg { position: fixed; inset: 0; z-index: -1; background-size: cover; background-position: center; background-repeat: no-repeat; pointer-events: none; }
+.site-bg-dim { position: absolute; inset: 0; background: #12060a; }
+.brand-logo { display: block; width: auto; max-width: 160px; object-fit: contain; filter: drop-shadow(0 0 8px rgba(243,217,122,.35)); }
+.auth-emblem .brand-logo { margin: 0 auto; max-width: 220px; max-height: 84px; }
+.range { width: 100%; accent-color: var(--gold); cursor: pointer; }
+
+/* ═══ Vue admin du Bingo : légende OBS à gauche ══════════════════════════════ */
+.bingo-body { flex: 1; min-height: 0; display: flex; gap: 12px; }
+.bingo-legend { flex: none; width: 146px; }
+.legend-box {
+  display: flex; flex-direction: column; gap: 12px; padding: 10px 10px 12px;
+  border: 1px solid var(--gold-dim); border-radius: 12px;
+  background: linear-gradient(180deg, var(--panel-2), var(--panel));
+}
+.legend-title { font-family: var(--font-title); font-size: .6rem; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.legend-row { display: flex; align-items: center; gap: 7px; }
+.legend-dot { width: 11px; height: 11px; border-radius: 50%; flex: none; background: #5b4a3a; }
+.legend-dot.online  { background: var(--gold-light); box-shadow: 0 0 0 3px rgba(243,217,122,.25), 0 0 10px rgba(243,217,122,.7); }
+.legend-dot.partial { background: #d4a437; box-shadow: 0 0 0 3px rgba(212,164,55,.2); }
+.legend-label { flex: 1; font-size: .82rem; line-height: 1.1; font-weight: 700; }
+.legend-refresh {
+  flex: none; width: 24px; height: 24px; border-radius: 50%; padding: 0; cursor: pointer; line-height: 1;
+  color: var(--gold-light); background: transparent; border: 1px solid var(--gold-dim); font-size: .85rem;
+}
+.legend-refresh:hover { border-color: var(--gold-light); background: rgba(212,175,55,.12); }
+.legend-refresh.spin { animation: legendSpin .6s linear; }
+@keyframes legendSpin { to { transform: rotate(360deg); } }
+
+/* Bouton « Son OBS » : une tuile, avec une image personnalisée possible */
+.obs-tile-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.obs-tile {
+  width: 96px; height: 96px; padding: 0; cursor: pointer; border-radius: 16px; border: 2px solid var(--gold);
+  background: radial-gradient(circle at 30% 20%, var(--red-bright), var(--red-deep));
+  background-size: cover; background-position: center; background-repeat: no-repeat;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 2px 10px rgba(0,0,0,.45); transition: transform .1s, box-shadow .15s, filter .15s;
+}
+.obs-tile:hover:not(:disabled) { transform: translateY(-2px) scale(1.03); box-shadow: 0 0 18px rgba(243,217,122,.55); }
+.obs-tile:active:not(:disabled) { transform: scale(.96); }
+.obs-tile:disabled { cursor: default; }
+.obs-tile.busy { opacity: .75; }
+.obs-tile.dim { filter: saturate(.55) brightness(.82); }
+.obs-tile.ok  { animation: obsOk .9s ease-out; }
+.obs-tile.err { border-color: var(--red-bright); animation: obsShake .4s; }
+.obs-tile-icon { font-size: 2.3rem; filter: drop-shadow(0 0 8px rgba(243,217,122,.6)); }
+.obs-tile-label { font-family: var(--font-title); font-size: .62rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--gold-light); text-align: center; }
+@keyframes obsOk { 0% { box-shadow: 0 0 0 0 rgba(243,217,122,.9); } 100% { box-shadow: 0 0 0 24px rgba(243,217,122,0); } }
+@keyframes obsShake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+
+@media (max-width: 700px) {
+  .bingo-body { flex-direction: column; gap: 8px; }
+  .bingo-legend { width: auto; }
+  .legend-box { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; }
+  .legend-title { display: none; }
+  .legend-row { flex: 1; min-width: 0; }
+  .obs-tile-wrap { flex-direction: row; }
+  .obs-tile { width: 52px; height: 52px; border-radius: 12px; }
+  .obs-tile-icon { font-size: 1.5rem; }
+  .obs-tile-label { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .obs-tile.ok, .obs-tile.err, .legend-refresh.spin { animation: none; }
+}

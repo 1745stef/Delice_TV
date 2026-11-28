@@ -110,3 +110,30 @@ where id = '0a032b27-3902-4b34-83b0-6cede934d23e'::uuid;
 
 -- 9) Vérification : tu dois voir 3 lignes, et is_superadmin = true pour la première
 select id, username, is_superadmin, created_at from delice_users order by is_superadmin desc, username;
+
+-- ───────────────────────────────────────────────────────────────────────────
+-- v2.2.0 — Son OBS : relais temps réel « un admin déclenche, le streamer joue »
+-- Chaque ligne = un ordre « joue le son ». Lisible par tous (rien de sensible) ;
+-- seul le backend peut en ajouter. Le navigateur du streamer l'écoute en direct.
+-- ───────────────────────────────────────────────────────────────────────────
+create table if not exists obs_events (
+  id         bigint generated always as identity primary key,
+  sound      text not null default 'default',
+  created_by text,
+  created_at timestamptz not null default now()
+);
+alter table obs_events enable row level security;
+
+drop policy if exists "obs_events_read" on obs_events;
+create policy "obs_events_read" on obs_events
+  for select to anon, authenticated using (true);
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'obs_events'
+  ) then
+    alter publication supabase_realtime add table obs_events;
+  end if;
+end $$;

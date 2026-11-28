@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { bingoApi } from '../lib/api';
 import { bingoLines, lineLabel } from '../lib/lines';
 import TileContent from './TileContent';
+import ObsLegend from '../components/ObsLegend';
 
 function readImage(file) {
   return new Promise((resolve, reject) => {
@@ -207,6 +208,8 @@ export default function BingoAdmin({ onPreview }) {
 
       {/* Grille étendue : gages à droite (lignes), en bas (colonnes), coin bas-droit (diagonale),
           puis le toupet suprême sur toute la largeur. S'adapte à la place disponible : aucun défilement. */}
+      <div className="bingo-body">
+      <aside className="bingo-legend"><ObsLegend /></aside>
       <div className="bingo-stage">
         <div className="bingo-grid" style={{ '--cols': cols, '--rows': rows, '--ccols': cols + 1, '--crows': rows + 1 }}>
           {Array.from({ length: rows + 1 }, (_, r) =>
@@ -219,6 +222,7 @@ export default function BingoAdmin({ onPreview }) {
           ).flat()}
           {renderGage('full')}
         </div>
+      </div>
       </div>
 
       {editing !== null && form && (

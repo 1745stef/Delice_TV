@@ -29,6 +29,14 @@ export const authApi = {
   changePassword: (new_password)       => apiFetch('/auth/change-password', json('POST', { new_password })),
 };
 
+export const themeApi = {
+  get: () => apiFetch('/theme'),   // public : l'écran de connexion en a besoin
+};
+
+export const obsApi = {
+  trigger: () => apiFetch('/obs/trigger', json('POST')),   // un admin ordonne « joue le son » au streamer
+};
+
 export const profileApi = {
   update:       (data)                  => apiFetch('/profile', json('PUT', data)),
   uploadAvatar: (base64, contentType)   => apiFetch('/profile/avatar/upload', json('POST', { base64, contentType })),
@@ -59,5 +67,7 @@ export const adminApi = {
   deleteGroup:       (id)            => apiFetch(`/admin/groups/${id}`, { method: 'DELETE' }),
   bingoSettings:     ()              => apiFetch('/admin/bingo-settings'),
   bingoImage:        (slot, data)    => apiFetch(`/admin/bingo-images/${slot}`, json('PUT', data)),
+  saveTheme:         (data)          => apiFetch('/admin/theme', json('PUT', data)),
+  themeImage:        (slot, data)    => apiFetch(`/admin/theme-images/${slot}`, json('PUT', data)),
   saveBingoSettings: (data)          => apiFetch('/admin/bingo-settings', json('PUT', data)),
 };

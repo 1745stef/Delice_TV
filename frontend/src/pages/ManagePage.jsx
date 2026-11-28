@@ -2,11 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { adminApi } from '../lib/api';
 import { prepareImage } from '../lib/images';
 import { useAuth } from '../hooks/useAuth';
+import { useTheme } from '../hooks/useTheme';
 import Avatar from '../components/Avatar';
 import Loading from '../components/Loading';
+import ObsPanel from './ObsPanel';
 
 // Gestion. Chaque section n'apparaît que si l'un des groupes de la personne la lui accorde :
-//   Profils des joueurs · Paramètres du Bingo · Paramètres du streamer   (+ « Accès aux paramètres » = la porte)
+//   Profils des joueurs · Paramètres du Bingo · Paramètres du streamer · Aspect visuel   (+ « Accès aux paramètres » = la porte)
 // Les groupes, leurs droits et la suppression de comptes restent réservés au super admin.
 export default function ManagePage() {
   const { access, can } = useAuth();
@@ -18,6 +20,7 @@ export default function ManagePage() {
     isSuper                  && { key: 'groups',   label: 'Groupes' },
     can('settings.bingo')    && { key: 'bingo',    label: 'Bingo' },
     can('settings.streamer') && { key: 'streamer', label: 'Streamer' },
+    can('settings.visual')   && { key: 'visual',   label: 'Aspect visuel' },
   ].filter(Boolean);
   const current = tabs.some(t => t.key === tab) ? tab : tabs[0]?.key;
 
@@ -36,6 +39,7 @@ export default function ManagePage() {
       {current === 'groups'   && <GroupsTab />}
       {current === 'bingo'    && <BingoTab />}
       {current === 'streamer' && <StreamerTab />}
+      {current === 'visual'   && <VisualTab />}
     </div>
   );
 }
@@ -335,7 +339,9 @@ function BingoTab() {
       <p className="muted small">Visibles par les joueurs sur les cartes encore cachées. Sans image, le style rouge et or par défaut est utilisé. Les changements sont enregistrés tout de suite.</p>
       <div className="image-slots">
         {IMAGE_SLOTS.map(s => (
-          <ImageSlot key={s.slot} {...s}
+          <ImageSlot key={s.slot} label={s.label}
+            upload={(image) => adminApi.bingoImage(s.slot, { image }).then(r => r.images)}
+            remove={() => adminApi.bingoImage(s.slot, { remove: true }).then(r => r.images)}
             hint={s.slot === 'puzzle' ? `${s.hint} Pour qu'elle remplisse toute la grille, vise le format ${cfg.cols}:${cfg.rows}${cfg.cols === cfg.rows ? ' (carré)' : ''} ; sinon, des bandes de velours rouge complètent les bords.` : s.hint}
             url={cfg.images?.[s.slot]} onChange={(images) => setCfg(c => ({ ...c, images }))} />
         ))}
@@ -344,25 +350,23 @@ function BingoTab() {
   );
 }
 
-function ImageSlot({ slot, label, hint, url, onChange }) {
+// Emplacement d'image réutilisable : upload(image) et remove() renvoient les images à jour
+function ImageSlot({ label, hint, url, upload, remove, onChange }) {
   const [busy, setBusy]   = useState(false);
   const [error, setError] = useState(null);
   const fileRef = useRef(null);
 
-  const upload = async (file) => {
+  const send = async (file) => {
     if (!file) return;
     setBusy(true); setError(null);
-    try {
-      const image = await prepareImage(file);
-      const res = await adminApi.bingoImage(slot, { image });
-      onChange(res.images);
-    } catch (e) { setError(e.message); }
+    try { onChange(await upload(await prepareImage(file))); }
+    catch (e) { setError(e.message); }
     finally { setBusy(false); }
   };
 
-  const remove = async () => {
+  const clear = async () => {
     setBusy(true); setError(null);
-    try { onChange((await adminApi.bingoImage(slot, { remove: true })).images); }
+    try { onChange(await remove()); }
     catch (e) { setError(e.message); }
     finally { setBusy(false); }
   };
@@ -378,9 +382,9 @@ function ImageSlot({ slot, label, hint, url, onChange }) {
           <button className="btn btn-ghost btn-sm" onClick={() => fileRef.current?.click()} disabled={busy}>
             {busy ? '…' : url ? 'Changer l\'image' : 'Choisir une image'}
           </button>
-          {url && <button className="btn btn-ghost btn-sm danger" onClick={remove} disabled={busy}>Retirer</button>}
+          {url && <button className="btn btn-ghost btn-sm danger" onClick={clear} disabled={busy}>Retirer</button>}
           <input ref={fileRef} type="file" accept="image/*" hidden
-            onChange={e => { upload(e.target.files?.[0]); e.target.value = ''; }} />
+            onChange={e => { send(e.target.files?.[0]); e.target.value = ''; }} />
         </div>
       </div>
     </div>
@@ -392,7 +396,67 @@ function StreamerTab() {
   return (
     <div className="panel">
       <h2 className="panel-title">📺 Paramètres du streamer</h2>
-      <p className="muted">Bientôt : la liaison du compte Twitch et les réglages du streamer apparaîtront ici.</p>
+      <p className="muted">Vide pour l'instant. La connexion à OBS (et bientôt le compte Twitch) se règle dans l'onglet <strong>Twitch</strong>.</p>
+    </div>
+  );
+}
+
+/* ─── Aspect visuel du site ───────────────────────────────────────────────── */
+const THEME_SLOTS = [
+  { slot: 'favicon',   label: 'Icône du site',                          hint: "La petite image de l'onglet du navigateur. Carrée de préférence (PNG, SVG ou ICO)." },
+  { slot: 'logo',      label: 'Logo',                                    hint: "Remplace le 🔮 dans la barre du haut et sur l'écran de connexion." },
+  { slot: 'bg',        label: "Arrière-plan du site",                    hint: "Derrière toutes les pages. Règle « Assombrir le fond » pour garder le texte lisible." },
+  { slot: 'bgLogin',   label: "Arrière-plan de l'écran de connexion",    hint: "Si vide, l'arrière-plan du site est utilisé." },
+  { slot: 'obsButton', label: 'Image du bouton « Son OBS »',             hint: "Affichée sur le bouton qui déclenche le son, dans la vue admin du Bingo. Carrée de préférence." },
+];
+
+function VisualTab() {
+  const { theme, setTheme, patchImages } = useTheme();
+  const [name, setName]   = useState(theme.name);
+  const [dim, setDim]     = useState(theme.dim);
+  const [error, setError] = useState(null);
+  const [saved, setSaved] = useState(false);
+
+  const save = async () => {
+    try {
+      setTheme(await adminApi.saveTheme({ name, dim }));
+      setSaved(true); setError(null);
+      setTimeout(() => setSaved(false), 2500);
+    } catch (e) { setError(e.message); }
+  };
+
+  return (
+    <div className="panel wide">
+      <h2 className="panel-title">🎨 Aspect visuel du site</h2>
+
+      <div className="field">
+        <label>Nom du site</label>
+        <input className="input" maxLength={30} value={name} onChange={e => setName(e.target.value)} />
+        <span className="hint">Affiché dans la barre du haut, sur l'écran de connexion et dans l'onglet du navigateur.</span>
+      </div>
+
+      <div className="field">
+        <label>Assombrir le fond : {dim} %</label>
+        <input type="range" min="0" max="80" step="5" value={dim} onChange={e => setDim(Number(e.target.value))} className="range" />
+        <span className="hint">Seulement quand une image d'arrière-plan est utilisée : plus c'est sombre, plus le texte est lisible.</span>
+      </div>
+
+      {error && <div className="error-box" onClick={() => setError(null)}>{error} ✕</div>}
+      <div className="modal-actions">
+        {saved && <span className="saved">✓ Enregistré</span>}
+        <button className="btn btn-primary" onClick={save}>Enregistrer</button>
+      </div>
+
+      <h3 className="obs-title">Images</h3>
+      <p className="muted small">Les images sont enregistrées tout de suite. Elles sont visibles par tout le monde (même avant la connexion).</p>
+      <div className="image-slots">
+        {THEME_SLOTS.map(t => (
+          <ImageSlot key={t.slot} label={t.label} hint={t.hint} url={theme.images[t.slot]}
+            upload={(image) => adminApi.themeImage(t.slot, { image }).then(r => r.images)}
+            remove={() => adminApi.themeImage(t.slot, { remove: true }).then(r => r.images)}
+            onChange={patchImages} />
+        ))}
+      </div>
     </div>
   );
 }

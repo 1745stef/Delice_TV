@@ -2,6 +2,48 @@
 
 Format : [semver](https://semver.org/) — MAJEUR.MINEUR.CORRECTIF
 
+## [2.3.0]
+### Modifié
+- **Les réglages OBS sont dans l'onglet Twitch**, sans passer par les paramètres. Le droit « Twitch » suffit (plus besoin d'« Accès aux paramètres » ni de « Paramètres du streamer »). La section « Paramètres du streamer » reste, vide pour l'instant.
+- **Vue admin du Bingo : légende OBS à gauche** : un voyant d'état de la connexion du streamer (OBS en ligne / connecté mais son non choisi / hors ligne), **rafraîchissable à la demande avec ↻ sans jamais afficher de message d'erreur**, et un **bouton à image personnalisée** qui déclenche le son. Le bouton réagit par une animation (doré = envoyé, rouge = échec, détail dans l'infobulle), jamais par un message.
+- Le streamer annonce maintenant s'il a choisi une source de son : « OBS connecté (son non choisi) » apparaît en ambre pour les admins.
+- `ObsSoundButton` gagne la variante `variant="tile"`, la propriété `image` et l'option `quiet` (toujours réutilisable partout).
+
+### Ajouté
+- **Section « Aspect visuel »** dans Gestion, avec son propre droit (case « Aspect visuel » sous « Accès aux paramètres », comme les autres) :
+  - nom du site (barre du haut, écran de connexion, onglet du navigateur) ;
+  - icône du site (favicon), logo (barre du haut et connexion) ;
+  - image d'arrière-plan du site et image d'arrière-plan de l'écran de connexion, avec réglage « Assombrir le fond » ;
+  - image du bouton « Son OBS ».
+- Ces réglages sont visibles par tout le monde, même avant la connexion (l'écran de connexion les utilise).
+
+### Mise à jour
+- Aucune mise à jour de base : tout passe par la table `delice_settings` existante.
+- Redéployer le backend et le frontend.
+- Le groupe du streamer doit avoir le droit **Twitch** (déjà le cas du groupe « Streamer » créé au départ).
+
+## [2.2.0]
+### Ajouté
+- **Connexion à OBS** (Gestion → Streamer) : le streamer relie son OBS (protocole WebSocket d'OBS 28+), choisit dans une liste la source de son à jouer (une « Source Média » de SON OBS) et la teste.
+- **Bouton de test** dans l'espace Streamer : « Tester le son (dans mon OBS) » et « Tester le trajet complet (via le site) ».
+- **Bouton réutilisable** `ObsSoundButton` (`mode="local"`, `"remote"` ou `"auto"`), utilisable n'importe où sur le site. Il est déjà placé dans la barre du Bingo admin (« 🔊 Son OBS ») : un admin déclenche le son, il se joue dans l'OBS du streamer.
+- L'admin voit si le streamer est connecté à OBS (« ● OBS en ligne / hors ligne »). Une pastille « OBS » dans la barre du haut montre l'état au streamer.
+- La connexion se refait toute seule à l'ouverture du site et après une coupure d'OBS.
+- Protection anti-spam : 15 sons par minute et par adresse IP.
+
+### Sécurité
+- Le **mot de passe d'OBS reste dans le navigateur du streamer** : il n'est jamais envoyé au site ni au serveur. OBS n'est pas ouvert sur Internet : c'est le navigateur du streamer qui lui parle, en local.
+- Déclencher un son demande d'être admin du Bingo (ou streamer pour son propre test).
+
+### À savoir
+- Le streamer doit **garder Delice_TV ouvert** pendant son live (n'importe quelle page) : c'est son navigateur qui transmet les sons à OBS.
+- Chrome demande l'autorisation « accéder au réseau local » à la première connexion : il faut l'accepter. Chrome ou Edge recommandés.
+
+### ⚠️ Mise à jour — à faire une seule fois
+- Dans Supabase, exécuter la fin de **`supabase_delice.sql`** (table `obs_events`) — ou le fichier entier, sans danger.
+- Redéployer le backend et le frontend.
+- Donner au groupe du streamer les droits « Accès aux paramètres » + « Paramètres du streamer ».
+
 ## [2.1.1]
 ### Modifié
 - **Les images des dos de cartes ne sont plus coupées** : le casse-tête, le dos des gages et le dos du toupet suprême s'affichent **en entier, centrés, sans déformation** (avant : l'image était recadrée pour remplir). Si ses proportions diffèrent de celles de la grille, du velours rouge complète les bords. Gestion → Bingo indique le format idéal (ex. 5:5, carré).

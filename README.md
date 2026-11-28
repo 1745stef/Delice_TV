@@ -61,6 +61,7 @@ Mets l'adresse Netlify dans `FRONTEND_URL` côté Render (sans `/` final ; plusi
 - **Gestion → Profils des joueurs** : le super admin ajoute les gens aux groupes (une personne peut être dans plusieurs groupes), génère un mot de passe temporaire, supprime un compte. Les inscrits sans groupe sont signalés.
 - **Gestion → Groupes** (super admin seulement) : on crée autant de groupes que voulu et on coche, pour chacun, ses droits. Quelqu'un dans plusieurs groupes a la somme de leurs droits. Les changements s'appliquent tout de suite, sans reconnexion.
 - **Gestion → Bingo** : taille de la grille et images (casse-tête, dos des gages, dos du toupet suprême).
+- **Gestion → Aspect visuel** : nom du site, icône (favicon), logo, image d'arrière-plan (avec réglage d'assombrissement), arrière-plan de l'écran de connexion, image du bouton « Son OBS ».
 
 Groupes créés au départ (modifiables) : **Admins** (Bingo admin), **Streamer** (Bingo streamer + Twitch), **Joueurs** (aucun droit — à définir plus tard).
 
@@ -71,16 +72,29 @@ Groupes créés au départ (modifiables) : **Admins** (Bingo admin), **Streamer*
 | Rôles dans le Bingo | Admin | prépare la grille, révèle les cases, écrit les gages, ouvre / ferme la grille |
 | | Streamer | voit la grille et dévoile les gages (c'est lui qui joue) |
 | | Spectateur | regarde la grille et les cases révélées en direct |
-| Écrans | Compte Twitch (bientôt) | page prévue pour lier son compte Twitch |
+| Écrans | Twitch | onglet Twitch : connexion à OBS (son déclenché par les admins) ; compte Twitch bientôt |
 | Paramètres | **Accès aux paramètres** | affiche l'onglet Gestion (la porte d'entrée) |
 | | Profils des joueurs | voir les profils, réinitialiser les mots de passe |
 | | Paramètres du Bingo | taille de la grille, images des cartes |
 | | Paramètres du streamer | réglages du streamer (vide pour l'instant) |
+| | Aspect visuel | nom, icône, logo, arrière-plans, image du bouton Son OBS |
 
 Cocher une section de paramètres coche aussi *Accès aux paramètres*. Exemple : **Samba** = profils + Bingo (pas le streamer) ; **Drity** = Bingo + streamer (pas les mots de passe).
 
 - Seul le super admin gère les groupes et leurs droits, place les gens dans les groupes et supprime des comptes.
 - On ne peut réinitialiser le mot de passe que d'un compte qui n'a **pas plus de droits que soi** (sinon on pourrait se connecter à sa place). Le compte d'un super admin n'est réinitialisable que par un super admin.
+
+## OBS : un son déclenché par les admins
+
+Un admin du Bingo clique sur **🔊 Son OBS** : le son se joue dans l'OBS du streamer, sur son live.
+
+- **Comment ça marche** : OBS tourne sur l'ordinateur du streamer, le serveur ne peut pas l'atteindre. C'est donc le **navigateur du streamer** qui se connecte à OBS (en local) et qui écoute les ordres des admins. Le mot de passe d'OBS reste dans ce navigateur.
+- **Préparer OBS (une fois)** : *Outils → Paramètres du serveur WebSocket* → activer, noter le port (4455) et définir un mot de passe. Ajouter son fichier son comme **Source Média** (OBS 28 ou plus récent).
+- **Côté streamer** (groupe avec le droit *Twitch* — sans passer par les paramètres) : onglet **Twitch** → renseigner le mot de passe → **Se connecter à OBS** → choisir la source du son → **Tester**. Chrome demande l'autorisation « accéder au réseau local » : l'accepter.
+- **Pendant le live** : garder Delice_TV ouvert dans le navigateur de l'ordinateur d'OBS (n'importe quelle page). Une pastille « OBS » en haut montre l'état ; les admins voient « OBS en ligne / hors ligne » à côté du bouton.
+- **Qui peut déclencher** : les admins du Bingo (et l'onglet Twitch pour le test). Anti-spam : 15 sons par minute.
+- **Légende OBS** (vue admin du Bingo, à gauche) : un voyant d'état, rafraîchissable avec ↻ (jamais de message d'erreur), et un bouton à image personnalisée pour déclencher le son.
+- **Utiliser le bouton ailleurs** : `<ObsSoundButton mode="remote" label="🔊 Son OBS" />` (voir `frontend/src/components/ObsSoundButton.jsx`). `mode="local"` joue directement dans l'OBS de l'ordinateur, `"auto"` choisit tout seul.
 
 ## Le Bingo
 
@@ -119,4 +133,5 @@ npm run dev               # http://localhost:5173
 
 - **Couleurs et polices** : variables en haut de `frontend/src/styles.css`.
 - **Animations** (sphère, confettis, baguette) : adresses dans `frontend/src/bingo/animations.js`.
+- **Aspect du site** : tout se règle dans Gestion → Aspect visuel (droit « Aspect visuel »). Pour changer les couleurs, ce sont les variables en haut de `frontend/src/styles.css`.
 - **Ajouter un droit** : l'ajouter dans `backend/src/modules.js` (la liste), puis lui donner son écran dans `frontend/src/App.jsx`.

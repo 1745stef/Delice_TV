@@ -9,6 +9,10 @@ import TwitchPage from './pages/TwitchPage';
 import ManagePage from './pages/ManagePage';
 import Loading from './components/Loading';
 import Avatar from './components/Avatar';
+import { ObsProvider, useObs } from './hooks/useObs';
+import { ThemeProvider, useTheme } from './hooks/useTheme';
+import Logo from './components/Logo';
+import SiteBackground from './components/SiteBackground';
 
 // Ce que chaque usager voit dépend de ses groupes (modules) — voir Gestion.
 // Le profil est ouvert à TOUTE personne connectée, même sans groupe (c'est tout ce qu'elle voit au début).
@@ -19,8 +23,21 @@ const NAV = [
   { key: 'manage',  label: '⚙ Gestion',  show: (can) => can('settings') },   // la porte d'entrée des paramètres
 ];
 
+// Pastille « OBS » dans la barre du haut (seulement pour qui a les paramètres du streamer)
+function ObsChip({ onClick }) {
+  const { eligible, status } = useObs();
+  if (!eligible) return null;
+  const label = { on: 'OBS connecté', connecting: 'Connexion à OBS…', error: 'OBS non connecté', off: 'OBS non connecté' }[status];
+  return (
+    <button className={`obs-chip ${status}`} onClick={onClick} title={label}>
+      <span className="obs-dot" />OBS
+    </button>
+  );
+}
+
 function Shell() {
   const { user, loading, logout, refresh, can } = useAuth();
+  const { theme } = useTheme();
   const [view, setView] = useState(null);
 
   // Relit les droits quand on revient sur l'onglet (ex. on vient d'être ajouté à un groupe)
@@ -43,8 +60,8 @@ function Shell() {
     <div className="app">
       <header className="topbar">
         <div className="brand">
-          <span className="brand-gem">🔮</span>
-          <span className="brand-title">Delice_TV</span>
+          <Logo size={28} />
+          <span className="brand-title">{theme.name}</span>
         </div>
         <nav className="nav">
           {items.map(n => (
@@ -54,6 +71,7 @@ function Shell() {
           ))}
         </nav>
         <div className="topbar-spacer" />
+        <ObsChip onClick={() => setView('manage')} />
         <button className="me" title="Mon profil" onClick={() => setView('profile')}>
           <Avatar user={user} size={30} />
           <span className="who">{user.display_name || user.username}</span>
@@ -73,8 +91,13 @@ function Shell() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <Shell />
-    </AuthProvider>
+    <ThemeProvider>
+      <AuthProvider>
+        <ObsProvider>
+          <SiteBackground />
+          <Shell />
+        </ObsProvider>
+      </AuthProvider>
+    </ThemeProvider>
   );
 }

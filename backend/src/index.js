@@ -65,6 +65,7 @@ function makeLimiter(name, max, windowMs) {
 }
 const registerLimit = makeLimiter('register', 5, 3600e3);      // 5 comptes créés par heure et par IP
 const loginLimit    = makeLimiter('login', 10, 15 * 60e3);     // 10 échecs de connexion par 15 min et par IP
+const obsLimit      = makeLimiter('obs', 15, 60e3);            // 15 sons par minute et par IP (évite le spam de sons en direct)
 setInterval(() => {
   const now = Date.now();
   for (const [k, v] of hits) if (!v.some(t => now - t < 3600e3)) hits.delete(k);
@@ -539,7 +540,7 @@ function bingoStoragePath(url) {
 }
 async function bingoRemoveImage(url) {
   const path = bingoStoragePath(url);
-  if (!path || !path.startsWith('bingo/')) return;
+  if (!path || !(path.startsWith('bingo/') || path.startsWith('theme/'))) return;
   try { await supabase.storage.from(BINGO_BUCKET).remove([path]); } catch {}
 }
 
@@ -559,13 +560,14 @@ function bingoLineFromReq(req, res) {
 const bingoGageKeys = (cfg) => new Set(bingoLines(cfg.cols, cfg.rows).map(l => l.key));
 
 // Envoie une image dans le bucket et renvoie son adresse publique (lève une erreur avec .status)
-async function bingoUploadImage(prefix, image) {
+async function bingoUploadImage(prefix, image, folder = 'bingo') {
   const ct = String(image.contentType || '');
   if (!ct.startsWith('image/')) {
     const e = new Error('Le fichier doit être une image'); e.status = 400; throw e;
   }
-  const ext = (ct.split('/')[1] || 'png').replace('jpeg', 'jpg').replace(/\+.*$/, '').replace(/[^a-z0-9]/gi, '') || 'png';
-  const path = `bingo/${prefix}-${randomUUID()}.${ext}`;
+  const sub = ct.split('/')[1] || 'png';
+  const ext = /icon/i.test(sub) ? 'ico' : (sub.replace('jpeg', 'jpg').replace(/\+.*$/, '').replace(/[^a-z0-9]/gi, '') || 'png');
+  const path = `${folder}/${prefix}-${randomUUID()}.${ext}`;
   const { error } = await supabase.storage.from(BINGO_BUCKET)
     .upload(path, Buffer.from(image.base64, 'base64'), { contentType: ct, upsert: false });
   if (error) throw new Error(error.message);
@@ -826,6 +828,23 @@ app.post('/bingo/gage/:key/reveal', requireModule('bingo.stream'), withBingoCfg,
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+// ─── OBS : déclencher un son chez le streamer ─────────────────────────────────
+// OBS tourne sur l'ordinateur du streamer : le serveur ne peut pas l'atteindre directement. Le navigateur du
+// streamer (onglet Twitch) se connecte à OBS en local et écoute la table obs_events (temps réel) :
+// chaque ligne ajoutée ici lui ordonne de lancer le son choisi dans SON OBS. Le mot de passe d'OBS
+// reste dans son navigateur et n'arrive jamais ici.
+// Qui peut déclencher : un admin du Bingo, ou quelqu'un de l'onglet Twitch (test du trajet complet).
+app.post('/obs/trigger', requireModule('bingo.admin', 'twitch'), obsLimit.guard, async (req, res) => {
+  try {
+    const { error } = await supabase.from('obs_events').insert({ sound: 'default', created_by: req.user.username });
+    if (error) return res.status(500).json({ error: friendlyDbError(error) });
+    obsLimit.record(req);
+    // ménage : on ne garde que l'heure écoulée (la table ne sert qu'à relayer l'ordre en direct)
+    await supabase.from('obs_events').delete().lt('created_at', new Date(Date.now() - 3600e3).toISOString());
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: friendlyDbError(e) }); }
+});
+
 // Section « Paramètres du Bingo » (ou super admin) : taille de la grille et images
 app.get('/admin/bingo-settings', requireModule('settings.bingo'), async (req, res) => {
   try { res.json(await getBingoConfig()); }
@@ -868,6 +887,79 @@ app.put('/admin/bingo-images/:slot', requireModule('settings.bingo'), async (req
       return res.status(400).json({ error: 'Image requise' });
     }
     res.json(await getBingoConfig());
+  } catch (e) { res.status(e.status || 500).json({ error: friendlyDbError(e) }); }
+});
+
+// ─── Aspect visuel du site (section « Aspect visuel ») ────────────────────────
+// Icône du site, logo, images d'arrière-plan, nom du site, image du bouton « Son OBS ».
+// Lecture PUBLIQUE (l'écran de connexion en a besoin) ; modification réservée au droit « settings.visual ».
+const THEME_IMAGE_SLOTS = {
+  favicon:   'theme_favicon',      // icône de l'onglet du navigateur
+  logo:      'theme_logo',         // barre du haut + écran de connexion
+  bg:        'theme_bg',           // arrière-plan du site
+  bgLogin:   'theme_bg_login',     // arrière-plan de l'écran de connexion
+  obsButton: 'theme_obs_button',   // image du bouton « Son OBS » (vue admin du Bingo)
+};
+const DEFAULT_THEME = { name: 'Delice_TV', dim: 45, images: Object.fromEntries(Object.keys(THEME_IMAGE_SLOTS).map(k => [k, null])) };
+
+async function getTheme() {
+  const keys = ['theme_name', 'theme_bg_dim', ...Object.values(THEME_IMAGE_SLOTS)];
+  const { data, error } = await supabase.from('delice_settings').select('*').in('key', keys);
+  if (error) throw error;
+  const m = {};
+  (data || []).forEach(r => { m[r.key] = r.value; });
+  return {
+    name: m['theme_name'] || DEFAULT_THEME.name,
+    dim: clampInt(m['theme_bg_dim'], 0, 80, DEFAULT_THEME.dim),
+    images: Object.fromEntries(Object.entries(THEME_IMAGE_SLOTS).map(([slot, key]) => [slot, m[key] || null])),
+  };
+}
+
+// Jamais d'erreur ici : l'écran de connexion doit toujours pouvoir s'afficher
+app.get('/theme', async (req, res) => {
+  try { res.json(await getTheme()); }
+  catch (e) { console.error('theme :', e.message); res.json(DEFAULT_THEME); }
+});
+
+app.put('/admin/theme', requireModule('settings.visual'), async (req, res) => {
+  try {
+    const { name, dim } = req.body || {};
+    const updates = [];
+    if (name !== undefined) {
+      const n = String(name).trim();
+      if (!n || n.length > 30) return res.status(400).json({ error: 'Nom du site : 1 à 30 caractères' });
+      updates.push({ key: 'theme_name', value: n });
+    }
+    if (dim !== undefined) updates.push({ key: 'theme_bg_dim', value: String(clampInt(dim, 0, 80, DEFAULT_THEME.dim)) });
+    for (const u of updates) {
+      const { error } = await supabase.from('delice_settings').upsert(u, { onConflict: 'key' });
+      if (error) return res.status(500).json({ error: friendlyDbError(error) });
+    }
+    res.json(await getTheme());
+  } catch (e) { res.status(500).json({ error: friendlyDbError(e) }); }
+});
+
+app.put('/admin/theme-images/:slot', requireModule('settings.visual'), async (req, res) => {
+  try {
+    const slot = req.params.slot;
+    const key = THEME_IMAGE_SLOTS[slot];
+    if (!key) return res.status(400).json({ error: "Emplacement d'image invalide" });
+    const { image, remove } = req.body || {};
+    const old = (await getTheme()).images[slot];
+
+    if (remove) {
+      if (old) await bingoRemoveImage(old);
+      const { error } = await supabase.from('delice_settings').delete().eq('key', key);
+      if (error) return res.status(500).json({ error: friendlyDbError(error) });
+    } else if (image?.base64) {
+      const url = await bingoUploadImage(`${slot}`, image, 'theme');
+      const { error } = await supabase.from('delice_settings').upsert({ key, value: url }, { onConflict: 'key' });
+      if (error) return res.status(500).json({ error: friendlyDbError(error) });
+      if (old) await bingoRemoveImage(old);
+    } else {
+      return res.status(400).json({ error: 'Image requise' });
+    }
+    res.json(await getTheme());
   } catch (e) { res.status(e.status || 500).json({ error: friendlyDbError(e) }); }
 });
 

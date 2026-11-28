@@ -11,11 +11,12 @@ export const MODULES = [
   { key: 'bingo.admin',  category: 'roles',    label: 'Bingo — Admin',       description: 'Prépare la grille, révèle les cases, écrit les gages, ouvre et ferme la grille' },
   { key: 'bingo.stream', category: 'roles',    label: 'Bingo — Streamer',    description: 'Voit la grille et dévoile les gages (c\'est lui qui joue)' },
   { key: 'bingo.view',   category: 'roles',    label: 'Bingo — Spectateur',  description: 'Regarde la grille et les cases révélées en direct' },
-  { key: 'twitch',       category: 'screens',  label: 'Compte Twitch (bientôt)', description: 'Page pour lier son compte Twitch' },
+  { key: 'twitch',       category: 'screens',  label: 'Twitch (OBS et compte Twitch)', description: 'Onglet Twitch : connexion à OBS (son déclenché par les admins) ; liaison du compte Twitch bientôt' },
   { key: 'settings',          category: 'settings', label: 'Accès aux paramètres',   description: 'Affiche l\'onglet Gestion (porte d\'entrée : cocher une section l\'active aussi)' },
   { key: 'settings.users',    category: 'settings', parent: 'settings', label: 'Profils des joueurs',      description: 'Voir les profils et réinitialiser les mots de passe' },
   { key: 'settings.bingo',    category: 'settings', parent: 'settings', label: 'Paramètres du Bingo',      description: 'Taille de la grille, images du casse-tête, des gages et du toupet suprême' },
-  { key: 'settings.streamer', category: 'settings', parent: 'settings', label: 'Paramètres du streamer',   description: 'Réglages du streamer (Twitch, bientôt)' },
+  { key: 'settings.streamer', category: 'settings', parent: 'settings', label: 'Paramètres du streamer',   description: 'Réglages du streamer (vide pour l\'instant ; OBS est dans l\'onglet Twitch)' },
+  { key: 'settings.visual',   category: 'settings', parent: 'settings', label: 'Aspect visuel',            description: 'Icône, logo, images d\'arrière-plan, nom du site, image du bouton Son OBS' },
 ];
 
 export const MODULE_KEYS = new Set(MODULES.map(m => m.key));
