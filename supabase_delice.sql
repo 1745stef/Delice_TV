@@ -1,5 +1,5 @@
 -- ═══════════════════════════════════════════════════════════════════════════
--- Delice_TV v2.1.0 — comptes, groupes et droits
+-- Delice_TV — comptes, groupes et droits
 -- À exécuter dans Supabase (SQL Editor). Sans danger si relancé : il ne recrée
 -- et ne recopie que ce qui manque, et ne touche JAMAIS aux tables de Pool Olympique.
 -- (Les tables du Bingo restent dans supabase_bingo.sql.)
@@ -87,6 +87,9 @@ end $$;
 -- (Nettoyage de l'ancien droit « profile » si le script 2.0.0 avait été exécuté.)
 delete from delice_group_modules where module_key = 'profile';
 
+-- La section « Paramètres du streamer » a été retirée : on nettoie l'ancien droit s'il avait été coché.
+delete from delice_group_modules where module_key = 'settings.streamer';
+
 -- 7) COPIE des 3 comptes depuis « users » (mêmes identifiants, mêmes mots de passe)
 insert into delice_users (
   id, username, password_hash, temp_password_hash, must_change_password,
@@ -135,5 +138,59 @@ begin
     where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'obs_events'
   ) then
     alter publication supabase_realtime add table obs_events;
+  end if;
+end $$;
+
+-- ───────────────────────────────────────────────────────────────────────────
+-- v2.5.0 — Sondage « Quel gage pour le toupet suprême ? »
+-- ───────────────────────────────────────────────────────────────────────────
+
+-- État du sondage (une seule ligne). Lisible en temps réel : elle sert uniquement à prévenir les écrans
+-- que « ça a changé » (statut, manche, compteur de version). Aucun gage ni aucun vote n'y figure.
+create table if not exists delice_poll (
+  id         int primary key default 1 check (id = 1),
+  status     text not null default 'draft' check (status in ('draft', 'open', 'closed')),
+  title      text not null default 'Quel gage pour le toupet suprême ?',
+  round      int  not null default 1,
+  version    int  not null default 0,
+  opened_at  timestamptz,
+  closed_at  timestamptz,
+  updated_by text,
+  updated_at timestamptz default now()
+);
+insert into delice_poll (id) values (1) on conflict do nothing;
+
+-- Les 4 gages proposés (positions 0 à 3). Invisibles pour la clé « anon » : seul le serveur les lit,
+-- et il ne les montre aux votants qu'une fois le vote préparé puis ouvert.
+create table if not exists delice_poll_options (
+  position   int primary key check (position between 0 and 3),
+  text       text,
+  image_url  text,
+  updated_by text,
+  updated_at timestamptz default now()
+);
+
+-- Les votes : une personne = une ligne (donc un seul vote, modifiable). Jamais exposés publiquement.
+create table if not exists delice_poll_votes (
+  user_id         uuid primary key references delice_users(id) on delete cascade,
+  option_position int  not null check (option_position between 0 and 3),
+  voted_at        timestamptz not null default now()
+);
+
+alter table delice_poll         enable row level security;
+alter table delice_poll_options enable row level security;
+alter table delice_poll_votes   enable row level security;
+
+drop policy if exists "delice_poll_read" on delice_poll;
+create policy "delice_poll_read" on delice_poll
+  for select to anon, authenticated using (true);
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'delice_poll'
+  ) then
+    alter publication supabase_realtime add table delice_poll;
   end if;
 end $$;

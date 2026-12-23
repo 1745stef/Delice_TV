@@ -5,7 +5,7 @@ import jwt from 'jsonwebtoken';
 import { createClient } from '@supabase/supabase-js';
 import dotenv from 'dotenv';
 import { randomUUID, randomInt } from 'crypto';
-import { MODULES, cleanModuleKeys, normalizeModuleKeys, computeModules, canResetPassword } from './modules.js';
+import { MODULES, cleanModuleKeys, normalizeModuleKeys, computeModules, canResetPassword, isSubset } from './modules.js';
 import { bingoLines } from './lines.js';
 
 dotenv.config();
@@ -65,6 +65,7 @@ function makeLimiter(name, max, windowMs) {
 }
 const registerLimit = makeLimiter('register', 5, 3600e3);      // 5 comptes créés par heure et par IP
 const loginLimit    = makeLimiter('login', 10, 15 * 60e3);     // 10 échecs de connexion par 15 min et par IP
+const voteLimit     = makeLimiter('vote', 60, 60e3);           // 60 votes (ou changements de vote) par minute et par IP
 const obsLimit      = makeLimiter('obs', 15, 60e3);            // 15 sons par minute et par IP (évite le spam de sons en direct)
 setInterval(() => {
   const now = Date.now();
@@ -316,11 +317,15 @@ function generateTempPassword() {
   return Array.from({ length: 10 }, () => alphabet[randomInt(alphabet.length)]).join('');
 }
 
-app.get('/admin/modules', requireSuper, (req, res) => res.json(MODULES));
+// Registre des droits + ceux que le demandeur peut accorder (les siens ; le super admin : tous)
+app.get('/admin/modules', requireModule('settings.groups'), (req, res) => {
+  res.json({ modules: MODULES, grantable: req.access.modules });
+});
 
-// Section « Profils des joueurs » (ou super admin). Renvoie aussi la liste des groupes (nom, couleur)
+// Sections « Profils des joueurs » ou « Modifier les groupes des autres » (ou super admin).
+// Renvoie aussi la liste des groupes (nom, couleur, et can_assign = ce demandeur peut y ajouter / retirer des gens)
 // et, pour chaque usager, s'il est permis de réinitialiser son mot de passe.
-app.get('/admin/users', requireModule('settings.users'), async (req, res) => {
+app.get('/admin/users', requireModule('settings.users', 'settings.members'), async (req, res) => {
   try {
     const [u, ug, gm, g] = await Promise.all([
       supabase.from('delice_users').select(USER_COLS).order('username'),
@@ -333,6 +338,7 @@ app.get('/admin/users', requireModule('settings.users'), async (req, res) => {
     const byUser = {}, byGroup = {};
     (ug.data || []).forEach(r => { (byUser[r.user_id] ||= []).push(r.group_id); });
     (gm.data || []).forEach(r => { (byGroup[r.group_id] ||= []).push(r.module_key); });
+    const mayReset = req.access.isSuper || req.access.modules.includes('settings.users');
 
     const users = (u.data || []).map(x => {
       const groupIds = byUser[x.id] || [];
@@ -340,28 +346,53 @@ app.get('/admin/users', requireModule('settings.users'), async (req, res) => {
       return {
         ...x,
         group_ids: groupIds,
-        can_reset: canResetPassword({
+        can_reset: mayReset && canResetPassword({
           requesterIsSuper: req.access.isSuper, requesterModules: req.access.modules,
           targetIsSuper: x.is_superadmin, targetModules,
         }),
       };
     });
-    res.json({ users, groups: g.data || [] });
+    const groups = (g.data || []).map(x => ({
+      ...x,
+      can_assign: req.access.isSuper || isSubset(normalizeModuleKeys(byGroup[x.id] || []), req.access.modules),
+    }));
+    res.json({ users, groups });
   } catch (e) { res.status(500).json({ error: friendlyDbError(e) }); }
 });
 
-// Remplace les groupes d'un usager (une personne peut être dans plusieurs groupes)
-app.put('/admin/users/:id/groups', requireSuper, async (req, res) => {
+// Remplace les groupes d'un usager (une personne peut être dans plusieurs groupes).
+// Droit « Modifier les groupes des autres ». Garde-fous : on ne touche pas à ses propres groupes, ni à ceux d'un
+// super admin, et on ne peut ajouter / retirer que des groupes qui ne donnent pas plus de droits que soi.
+app.put('/admin/users/:id/groups', requireModule('settings.members'), async (req, res) => {
   try {
     const userId = req.params.id;
     const wanted = [...new Set(Array.isArray(req.body?.group_ids) ? req.body.group_ids.map(String) : [])];
-    const { data: user } = await supabase.from('delice_users').select('id').eq('id', userId).maybeSingle();
+    const { data: user } = await supabase.from('delice_users').select('id, is_superadmin').eq('id', userId).maybeSingle();
     if (!user) return res.status(404).json({ error: 'Usager introuvable' });
 
-    const { data: groups, error: gErr } = await supabase.from('delice_groups').select('id');
-    if (gErr) return res.status(500).json({ error: friendlyDbError(gErr) });
-    const valid = new Set((groups || []).map(g => g.id));
+    if (!req.access.isSuper) {
+      if (user.id === req.user.id) return res.status(403).json({ error: 'Tu ne peux pas modifier tes propres groupes' });
+      if (user.is_superadmin) return res.status(403).json({ error: "Seul un super admin peut modifier les groupes d'un super admin" });
+    }
+
+    const [gRes, gmRes, curRes] = await Promise.all([
+      supabase.from('delice_groups').select('id'),
+      supabase.from('delice_group_modules').select('group_id, module_key'),
+      supabase.from('delice_user_groups').select('group_id').eq('user_id', userId),
+    ]);
+    for (const r of [gRes, gmRes, curRes]) if (r.error) return res.status(500).json({ error: friendlyDbError(r.error) });
+    const valid = new Set((gRes.data || []).map(g => g.id));
     const ids = wanted.filter(id => valid.has(id));
+    const current = (curRes.data || []).map(r => r.group_id);
+
+    if (!req.access.isSuper) {
+      const mods = {};
+      (gmRes.data || []).forEach(r => { (mods[r.group_id] ||= []).push(r.module_key); });
+      const changed = [...ids.filter(g => !current.includes(g)), ...current.filter(g => !ids.includes(g))];
+      if (changed.some(g => !isSubset(normalizeModuleKeys(mods[g] || []), req.access.modules))) {
+        return res.status(403).json({ error: 'Tu ne peux pas ajouter ou retirer un groupe qui donne plus de droits que toi' });
+      }
+    }
 
     const { error: delErr } = await supabase.from('delice_user_groups').delete().eq('user_id', userId);
     if (delErr) return res.status(500).json({ error: friendlyDbError(delErr) });
@@ -409,7 +440,9 @@ app.delete('/admin/users/:id', requireSuper, async (req, res) => {
   } catch (e) { res.status(500).json({ error: friendlyDbError(e) }); }
 });
 
-async function listGroups() {
+// editable = ce demandeur peut modifier / supprimer ce groupe (le super admin : toujours ; sinon : seulement si
+// les droits du groupe sont inclus dans les siens — on ne touche pas à un groupe plus puissant que soi)
+async function listGroups(req) {
   const [g, gm, ug] = await Promise.all([
     supabase.from('delice_groups').select('*').order('name'),
     supabase.from('delice_group_modules').select('group_id, module_key'),
@@ -419,15 +452,24 @@ async function listGroups() {
   const mods = {}, counts = {};
   (gm.data || []).forEach(r => { (mods[r.group_id] ||= []).push(r.module_key); });
   (ug.data || []).forEach(r => { counts[r.group_id] = (counts[r.group_id] || 0) + 1; });
-  return (g.data || []).map(x => ({ ...x, module_keys: normalizeModuleKeys(mods[x.id]), member_count: counts[x.id] || 0 }));
+  return (g.data || []).map(x => {
+    const module_keys = normalizeModuleKeys(mods[x.id]);
+    return { ...x, module_keys, member_count: counts[x.id] || 0, editable: req.access.isSuper || isSubset(module_keys, req.access.modules) };
+  });
 }
 
-app.get('/admin/groups', requireSuper, async (req, res) => {
-  try { res.json(await listGroups()); }
+async function groupModulesOf(id) {
+  const { data, error } = await supabase.from('delice_group_modules').select('module_key').eq('group_id', id);
+  if (error) throw error;
+  return normalizeModuleKeys((data || []).map(r => r.module_key));
+}
+
+app.get('/admin/groups', requireModule('settings.groups'), async (req, res) => {
+  try { res.json(await listGroups(req)); }
   catch (e) { res.status(500).json({ error: friendlyDbError(e) }); }
 });
 
-app.post('/admin/groups', requireSuper, async (req, res) => {
+app.post('/admin/groups', requireModule('settings.groups'), async (req, res) => {
   try {
     const name = String(req.body?.name || '').trim();
     if (!name || name.length > 40) return res.status(400).json({ error: 'Nom de groupe requis (40 caractères max)' });
@@ -435,14 +477,28 @@ app.post('/admin/groups', requireSuper, async (req, res) => {
     const description = String(req.body?.description || '').trim().slice(0, 200) || null;
     const { data, error } = await supabase.from('delice_groups').insert({ name, color, description }).select().single();
     if (error) return res.status(error.code === '23505' ? 409 : 500).json({ error: error.code === '23505' ? 'Un groupe porte déjà ce nom' : friendlyDbError(error) });
-    res.json({ ...data, module_keys: [], member_count: 0 });
+    res.json({ ...data, module_keys: [], member_count: 0, editable: true });
   } catch (e) { res.status(500).json({ error: friendlyDbError(e) }); }
 });
 
-app.put('/admin/groups/:id', requireSuper, async (req, res) => {
+app.put('/admin/groups/:id', requireModule('settings.groups'), async (req, res) => {
   try {
     const id = req.params.id;
     const { name, description, color, module_keys } = req.body || {};
+
+    const { data: exists } = await supabase.from('delice_groups').select('id').eq('id', id).maybeSingle();
+    if (!exists) return res.status(404).json({ error: 'Groupe introuvable' });
+    if (!req.access.isSuper && !isSubset(await groupModulesOf(id), req.access.modules)) {
+      return res.status(403).json({ error: 'Ce groupe donne plus de droits que toi : tu ne peux pas le modifier' });
+    }
+    let keys = null;
+    if (Array.isArray(module_keys)) {
+      keys = normalizeModuleKeys(module_keys);
+      if (!req.access.isSuper && !isSubset(keys, req.access.modules)) {
+        return res.status(403).json({ error: "Tu ne peux pas donner un droit que tu n'as pas toi-même" });
+      }
+    }
+
     const updates = {};
     if (name !== undefined) {
       const n = String(name).trim();
@@ -458,8 +514,7 @@ app.put('/admin/groups/:id', requireSuper, async (req, res) => {
       const { error } = await supabase.from('delice_groups').update(updates).eq('id', id);
       if (error) return res.status(error.code === '23505' ? 409 : 500).json({ error: error.code === '23505' ? 'Un groupe porte déjà ce nom' : friendlyDbError(error) });
     }
-    if (Array.isArray(module_keys)) {
-      const keys = normalizeModuleKeys(module_keys);
+    if (keys) {
       const { error: delErr } = await supabase.from('delice_group_modules').delete().eq('group_id', id);
       if (delErr) return res.status(500).json({ error: friendlyDbError(delErr) });
       if (keys.length) {
@@ -467,14 +522,17 @@ app.put('/admin/groups/:id', requireSuper, async (req, res) => {
         if (error) return res.status(500).json({ error: friendlyDbError(error) });
       }
     }
-    const group = (await listGroups()).find(g => g.id === id);
+    const group = (await listGroups(req)).find(g => g.id === id);
     if (!group) return res.status(404).json({ error: 'Groupe introuvable' });
     res.json(group);
   } catch (e) { res.status(500).json({ error: friendlyDbError(e) }); }
 });
 
-app.delete('/admin/groups/:id', requireSuper, async (req, res) => {
+app.delete('/admin/groups/:id', requireModule('settings.groups'), async (req, res) => {
   try {
+    if (!req.access.isSuper && !isSubset(await groupModulesOf(req.params.id), req.access.modules)) {
+      return res.status(403).json({ error: 'Ce groupe donne plus de droits que toi : tu ne peux pas le supprimer' });
+    }
     const { error } = await supabase.from('delice_groups').delete().eq('id', req.params.id);
     if (error) return res.status(500).json({ error: friendlyDbError(error) });
     res.json({ ok: true });
@@ -540,7 +598,7 @@ function bingoStoragePath(url) {
 }
 async function bingoRemoveImage(url) {
   const path = bingoStoragePath(url);
-  if (!path || !(path.startsWith('bingo/') || path.startsWith('theme/'))) return;
+  if (!path || !(path.startsWith('bingo/') || path.startsWith('theme/') || path.startsWith('poll/'))) return;
   try { await supabase.storage.from(BINGO_BUCKET).remove([path]); } catch {}
 }
 
@@ -826,6 +884,177 @@ app.post('/bingo/gage/:key/reveal', requireModule('bingo.stream'), withBingoCfg,
 
     res.json({ line_key: gage.line_key, text: gage.text, image_url: gage.image_url, revealed_at: now });
   } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ─── Sondage : quel gage pour le toupet suprême ? ─────────────────────────────
+// La modération (poll.admin) prépare 4 gages, ouvre puis ferme le vote. Les votants (poll.vote) choisissent :
+// un vote par personne, modifiable tant que le vote est ouvert. Les votants ne voient les résultats qu'une fois le
+// vote fermé ; la modération les voit en direct (sans jamais savoir QUI a voté quoi).
+//   draft  : en préparation — rien n'est visible des votants      open   : le vote est ouvert
+//   closed : terminé — résultats visibles                         reset  : retour à draft, votes effacés
+// delice_poll = la ligne d'état (lisible en temps réel : sert seulement à prévenir « ça a changé »).
+// Les gages (delice_poll_options) et les votes (delice_poll_votes) ne sortent que par ce serveur.
+const POLL_POSITIONS = [0, 1, 2, 3];
+const POLL_DEFAULT = { id: 1, status: 'draft', title: 'Quel gage pour le toupet suprême ?', round: 1, version: 0 };
+
+async function getPollState() {
+  const { data, error } = await supabase.from('delice_poll').select('*').eq('id', 1).maybeSingle();
+  if (error) throw error;
+  return data || { ...POLL_DEFAULT };
+}
+
+// Enregistre l'état et incrémente `version` : c'est ce qui prévient les écrans en temps réel
+async function savePoll(patch, username) {
+  const cur = await getPollState();
+  const next = { ...cur, ...patch, id: 1, version: (cur.version || 0) + 1, updated_by: username || cur.updated_by || null, updated_at: new Date().toISOString() };
+  const { error } = await supabase.from('delice_poll').upsert(next, { onConflict: 'id' });
+  if (error) throw error;
+  return next;
+}
+
+async function getPollOptions() {
+  const { data, error } = await supabase.from('delice_poll_options').select('*');
+  if (error) throw error;
+  const byPos = Object.fromEntries((data || []).map(o => [o.position, o]));
+  return POLL_POSITIONS.map(position => ({ position, text: byPos[position]?.text || null, image_url: byPos[position]?.image_url || null }));
+}
+
+// Un numéro de choix strict : un entier 0 à 3 (ou ses chiffres en texte). null, '', true, [] → refusés
+// (sans ça, Number(null) vaudrait 0 et un vote vide compterait pour le premier gage).
+const pollPosition = (v) => {
+  if (typeof v !== 'number' && typeof v !== 'string') return null;
+  if (typeof v === 'string' && !/^\d+$/.test(v.trim())) return null;
+  const n = Number(v);
+  return Number.isInteger(n) && POLL_POSITIONS.includes(n) ? n : null;
+};
+
+// Ce que voit chaque personne
+app.get('/poll', requireModule('poll.vote', 'poll.admin'), async (req, res) => {
+  try {
+    const isAdmin = req.access.isSuper || req.access.modules.includes('poll.admin');
+    const mayVote = req.access.isSuper || req.access.modules.includes('poll.vote');
+    const [poll, options, votesRes] = await Promise.all([
+      getPollState(),
+      getPollOptions(),
+      supabase.from('delice_poll_votes').select('user_id, option_position'),
+    ]);
+    if (votesRes.error) return res.status(500).json({ error: friendlyDbError(votesRes.error) });
+    const votes = votesRes.data || [];
+    const counts = POLL_POSITIONS.map(p => votes.filter(v => v.option_position === p).length);
+    const mine = votes.find(v => v.user_id === req.user.id)?.option_position ?? null;
+
+    const showCounts = isAdmin || poll.status === 'closed';
+    const hideContent = poll.status === 'draft' && !isAdmin;       // en préparation : rien n'est visible des votants
+    const top = Math.max(...counts);
+    res.json({
+      status: poll.status, title: poll.title, round: poll.round, version: poll.version,
+      is_admin: isAdmin,
+      can_vote: mayVote && poll.status === 'open',
+      my_vote: hideContent ? null : mine,
+      options: hideContent ? [] : options.map(o => ({ ...o, ...(showCounts ? { votes: counts[o.position] } : {}) })),
+      ...(showCounts ? { total_votes: counts.reduce((a, b) => a + b, 0) } : {}),
+      winners: poll.status === 'closed' && top > 0 ? POLL_POSITIONS.filter(p => counts[p] === top) : [],
+    });
+  } catch (e) { res.status(500).json({ error: friendlyDbError(e) }); }
+});
+
+app.post('/poll/vote', requireModule('poll.vote'), voteLimit.guard, async (req, res) => {
+  try {
+    const position = pollPosition(req.body?.position);
+    if (position === null) return res.status(400).json({ error: 'Choix invalide' });
+    const poll = await getPollState();
+    if (poll.status !== 'open') {
+      return res.status(409).json({ error: poll.status === 'closed' ? 'Le vote est terminé' : "Le vote n'est pas encore ouvert" });
+    }
+    const opt = (await getPollOptions())[position];
+    if (!opt.text && !opt.image_url) return res.status(400).json({ error: 'Choix invalide' });
+
+    const { error } = await supabase.from('delice_poll_votes')
+      .upsert({ user_id: req.user.id, option_position: position, voted_at: new Date().toISOString() }, { onConflict: 'user_id' });
+    if (error) return res.status(500).json({ error: friendlyDbError(error) });
+    voteLimit.record(req);
+    await savePoll({});   // prévient la modération (résultats en direct)
+    res.json({ my_vote: position });
+  } catch (e) { res.status(500).json({ error: friendlyDbError(e) }); }
+});
+
+// ── Modération (poll.admin) ──
+// Les gages et le titre ne se modifient qu'en préparation : on ne change pas les choix sous les yeux des votants.
+async function requirePollDraft(res) {
+  const poll = await getPollState();
+  if (poll.status !== 'draft') {
+    res.status(409).json({ error: 'Le vote est ouvert ou terminé : remets le sondage à zéro pour modifier les gages' });
+    return null;
+  }
+  return poll;
+}
+
+app.put('/admin/poll', requireModule('poll.admin'), async (req, res) => {
+  try {
+    const title = String(req.body?.title || '').trim();
+    if (!title || title.length > 120) return res.status(400).json({ error: 'Titre : 1 à 120 caractères' });
+    if (!(await requirePollDraft(res))) return;
+    await savePoll({ title }, req.user.username);
+    res.json({ ok: true });
+  } catch (e) { res.status(500).json({ error: friendlyDbError(e) }); }
+});
+
+app.put('/admin/poll/options/:position', requireModule('poll.admin'), async (req, res) => {
+  try {
+    const position = pollPosition(req.params.position);
+    if (position === null) return res.status(400).json({ error: 'Position invalide' });
+    if (!(await requirePollDraft(res))) return;
+    const { text, image, remove_image } = req.body || {};
+    if (text !== undefined && String(text).length > 500) return res.status(400).json({ error: 'Texte trop long (500 caractères max)' });
+
+    const cur = (await getPollOptions())[position];
+    let image_url = cur.image_url;
+    if (remove_image && image_url) { await bingoRemoveImage(image_url); image_url = null; }
+    if (image?.base64) {
+      const url = await bingoUploadImage(`option-${position}`, image, 'poll');
+      if (image_url) await bingoRemoveImage(image_url);
+      image_url = url;
+    }
+    const row = {
+      position,
+      text: text !== undefined ? (String(text).trim() || null) : cur.text,
+      image_url,
+      updated_by: req.user.username,
+      updated_at: new Date().toISOString(),
+    };
+    const { error } = await supabase.from('delice_poll_options').upsert(row, { onConflict: 'position' });
+    if (error) return res.status(500).json({ error: friendlyDbError(error) });
+    await savePoll({}, req.user.username);
+    res.json({ position: row.position, text: row.text, image_url: row.image_url });
+  } catch (e) { res.status(e.status || 500).json({ error: friendlyDbError(e) }); }
+});
+
+// Ouvrir / fermer / rouvrir / remettre à zéro
+//   draft → open (il faut 4 gages)   open → closed   closed → open (rouvrir, les votes sont gardés)   tout → draft (efface les votes)
+app.post('/admin/poll/status', requireModule('poll.admin'), async (req, res) => {
+  try {
+    const to = String(req.body?.status || '');
+    const poll = await getPollState();
+    const now = new Date().toISOString();
+
+    if (to === 'open') {
+      if (poll.status === 'open') return res.status(409).json({ error: 'Le vote est déjà ouvert' });
+      const options = await getPollOptions();
+      if (options.some(o => !o.text && !o.image_url)) return res.status(400).json({ error: "Il faut 4 gages (texte ou image) avant d'ouvrir le vote" });
+      return res.json(await savePoll({ status: 'open', opened_at: poll.status === 'draft' ? now : poll.opened_at, closed_at: null }, req.user.username));
+    }
+    if (to === 'closed') {
+      if (poll.status !== 'open') return res.status(409).json({ error: "Le vote n'est pas ouvert" });
+      return res.json(await savePoll({ status: 'closed', closed_at: now }, req.user.username));
+    }
+    if (to === 'draft') {
+      // remise à zéro : les votes sont effacés, les gages sont gardés
+      const { error } = await supabase.from('delice_poll_votes').delete().gte('voted_at', '1970-01-01T00:00:00Z');
+      if (error) return res.status(500).json({ error: friendlyDbError(error) });
+      return res.json(await savePoll({ status: 'draft', round: (poll.round || 1) + 1, opened_at: null, closed_at: null }, req.user.username));
+    }
+    res.status(400).json({ error: 'Statut invalide' });
+  } catch (e) { res.status(500).json({ error: friendlyDbError(e) }); }
 });
 
 // ─── OBS : déclencher un son chez le streamer ─────────────────────────────────

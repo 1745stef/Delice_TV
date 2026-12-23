@@ -72,17 +72,29 @@ Groupes créés au départ (modifiables) : **Admins** (Bingo admin), **Streamer*
 | Rôles dans le Bingo | Admin | prépare la grille, révèle les cases, écrit les gages, ouvre / ferme la grille |
 | | Streamer | voit la grille et dévoile les gages (c'est lui qui joue) |
 | | Spectateur | regarde la grille et les cases révélées en direct |
-| Écrans | Twitch | onglet Twitch : connexion à OBS (son déclenché par les admins) ; compte Twitch bientôt |
+| Sondage | Voter | voit le sondage du toupet suprême et vote (un vote par personne, modifiable tant que le vote est ouvert) |
+| | Gérer | choisit les 4 gages, ouvre / ferme le vote, voit les résultats en direct, remet à zéro |
+| Écrans | Twitch | onglet Twitch : connexion à OBS (son déclenché par les admins) |
 | Paramètres | **Accès aux paramètres** | affiche l'onglet Gestion (la porte d'entrée) |
 | | Profils des joueurs | voir les profils, réinitialiser les mots de passe |
 | | Paramètres du Bingo | taille de la grille, images des cartes |
-| | Paramètres du streamer | réglages du streamer (vide pour l'instant) |
+| | Modifier les groupes des autres | ajouter ou retirer des personnes dans les groupes |
+| | Modifier les groupes | créer, renommer, supprimer des groupes et choisir leurs droits |
 | | Aspect visuel | nom, icône, logo, arrière-plans, image du bouton Son OBS |
 
-Cocher une section de paramètres coche aussi *Accès aux paramètres*. Exemple : **Samba** = profils + Bingo (pas le streamer) ; **Drity** = Bingo + streamer (pas les mots de passe).
+Cocher une section de paramètres coche aussi *Accès aux paramètres*. Exemple : **Samba** = profils + Bingo (pas l'aspect visuel) ; **Drity** = Bingo + aspect visuel (pas les mots de passe).
 
-- Seul le super admin gère les groupes et leurs droits, place les gens dans les groupes et supprime des comptes.
+- **Déléguer les groupes sans risque** (« Modifier les groupes des autres » et « Modifier les groupes ») : on ne peut jamais s'élever. Le serveur impose que l'on n'accorde que des droits **qu'on possède soi-même**, qu'on ne modifie que des groupes qui **ne donnent pas plus de droits que soi**, et qu'on ne touche **ni à ses propres groupes, ni à ceux d'un super admin**. Les cases qu'on ne peut pas cocher sont grisées.
+- Seul le super admin supprime des comptes.
 - On ne peut réinitialiser le mot de passe que d'un compte qui n'a **pas plus de droits que soi** (sinon on pourrait se connecter à sa place). Le compte d'un super admin n'est réinitialisable que par un super admin.
+
+## Sondage du toupet suprême
+
+Un onglet **🗳️ Sondage** pour que les personnes concernées départagent 4 gages choisis par la modération.
+
+- **Modération** (droit *Sondage — Gérer*) : écrit les 4 gages (texte et/ou image), puis **ouvre** le vote ; le **ferme** au moment opportun ; peut le **rouvrir** (votes gardés) ou le **remettre à zéro** (votes effacés, gages gardés). Elle voit les résultats en direct, sans les noms.
+- **Votants** (droit *Sondage — Voter*) : un vote par personne, modifiable tant que le vote est ouvert. Rien n'est visible avant l'ouverture, et les résultats n'apparaissent qu'à la fermeture (gagnant mis en avant, égalité signalée).
+- Les gages ne se modifient qu'en préparation. Le gagnant n'est pas appliqué automatiquement : la modération le recopie dans le toupet suprême du Bingo.
 
 ## OBS : un son déclenché par les admins
 

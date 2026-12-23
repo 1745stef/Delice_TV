@@ -33,6 +33,15 @@ export const themeApi = {
   get: () => apiFetch('/theme'),   // public : l'écran de connexion en a besoin
 };
 
+export const pollApi = {
+  get:        ()          => apiFetch('/poll'),
+  vote:       (position)  => apiFetch('/poll/vote', json('POST', { position })),
+  // modération (droit « Sondage — Gérer »)
+  saveTitle:  (title)     => apiFetch('/admin/poll', json('PUT', { title })),
+  saveOption: (pos, data) => apiFetch(`/admin/poll/options/${pos}`, json('PUT', data)),
+  setStatus:  (status)    => apiFetch('/admin/poll/status', json('POST', { status })),   // 'open' | 'closed' | 'draft' (remise à zéro)
+};
+
 export const obsApi = {
   trigger: () => apiFetch('/obs/trigger', json('POST')),   // un admin ordonne « joue le son » au streamer
 };

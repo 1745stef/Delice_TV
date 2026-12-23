@@ -5,22 +5,21 @@ import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
 import Avatar from '../components/Avatar';
 import Loading from '../components/Loading';
-import ObsPanel from './ObsPanel';
 
 // Gestion. Chaque section n'apparaît que si l'un des groupes de la personne la lui accorde :
-//   Profils des joueurs · Paramètres du Bingo · Paramètres du streamer · Aspect visuel   (+ « Accès aux paramètres » = la porte)
-// Les groupes, leurs droits et la suppression de comptes restent réservés au super admin.
+//   Profils des joueurs · Modifier les groupes des autres · Modifier les groupes · Paramètres du Bingo · Aspect visuel
+//   (+ « Accès aux paramètres » = la porte). La suppression de comptes reste réservée au super admin.
+// Déléguer les groupes ne permet jamais de s'élever : on n'accorde que des droits qu'on a soi-même (vérifié par le serveur).
 export default function ManagePage() {
   const { access, can } = useAuth();
   const isSuper = !!access?.is_superadmin;
   const [tab, setTab] = useState(null);
 
   const tabs = [
-    can('settings.users')    && { key: 'users',    label: 'Profils des joueurs' },
-    isSuper                  && { key: 'groups',   label: 'Groupes' },
-    can('settings.bingo')    && { key: 'bingo',    label: 'Bingo' },
-    can('settings.streamer') && { key: 'streamer', label: 'Streamer' },
-    can('settings.visual')   && { key: 'visual',   label: 'Aspect visuel' },
+    (can('settings.users') || can('settings.members')) && { key: 'users', label: 'Usagers' },
+    can('settings.groups')   && { key: 'groups', label: 'Groupes' },
+    can('settings.bingo')    && { key: 'bingo',  label: 'Bingo' },
+    can('settings.visual')   && { key: 'visual', label: 'Aspect visuel' },
   ].filter(Boolean);
   const current = tabs.some(t => t.key === tab) ? tab : tabs[0]?.key;
 
@@ -38,7 +37,6 @@ export default function ManagePage() {
       {current === 'users'    && <UsersTab isSuper={isSuper} />}
       {current === 'groups'   && <GroupsTab />}
       {current === 'bingo'    && <BingoTab />}
-      {current === 'streamer' && <StreamerTab />}
       {current === 'visual'   && <VisualTab />}
     </div>
   );
@@ -46,7 +44,9 @@ export default function ManagePage() {
 
 /* ─── Profils des joueurs ─────────────────────────────────────────────────── */
 function UsersTab({ isSuper }) {
-  const { user: me } = useAuth();
+  const { user: me, can } = useAuth();
+  const canMembers = can('settings.members');   // ajouter / retirer des gens dans les groupes
+  const canUsers   = can('settings.users');     // réinitialiser les mots de passe
   const [data, setData] = useState(null);       // { users, groups }
   const [q, setQ]       = useState('');
   const [open, setOpen] = useState(null);       // id de l'usager déplié
@@ -70,8 +70,11 @@ function UsersTab({ isSuper }) {
   const toggleGroup = async (u, gid) => {
     const next = u.group_ids.includes(gid) ? u.group_ids.filter(x => x !== gid) : [...u.group_ids, gid];
     setUsers(prev => prev.map(x => (x.id === u.id ? { ...x, group_ids: next } : x)));   // affichage immédiat
-    try { await adminApi.setUserGroups(u.id, next); setError(null); }
-    catch (e) { setError(e.message); setUsers(prev => prev.map(x => (x.id === u.id ? u : x))); }
+    try {
+      const res = await adminApi.setUserGroups(u.id, next);
+      setUsers(prev => prev.map(x => (x.id === u.id ? { ...x, group_ids: res.group_ids } : x)));
+      setError(null);
+    } catch (e) { setError(e.message); setUsers(prev => prev.map(x => (x.id === u.id ? u : x))); }
   };
 
   const reset = async (u) => {
@@ -89,12 +92,16 @@ function UsersTab({ isSuper }) {
   return (
     <div className="panel wide">
       <input className="input" placeholder="Rechercher un usager…" value={q} onChange={e => setQ(e.target.value)} />
-      {isSuper && waiting > 0 && <div className="notice">{waiting} inscrit{waiting > 1 ? 's' : ''} sans groupe : ouvre-les pour leur donner accès.</div>}
+      {canMembers && waiting > 0 && <div className="notice">{waiting} inscrit{waiting > 1 ? 's' : ''} sans groupe : ouvre-les pour leur donner accès.</div>}
       {error && <div className="error-box" onClick={() => setError(null)}>{error} ✕</div>}
 
       <div className="users-list tall">
         {list.map(u => {
           const mine = groups.filter(g => u.group_ids.includes(g.id));
+          // On ne modifie ni ses propres groupes, ni ceux d'un super admin (sauf si on est super admin soi-même)
+          const lockedSelf  = !isSuper && u.id === me.id;
+          const lockedSuper = !isSuper && u.is_superadmin;
+          const canEditGroups = canMembers && !lockedSelf && !lockedSuper;
           return (
             <div key={u.id} className="user-card">
               <button className="user-head" onClick={() => setOpen(open === u.id ? null : u.id)}>
@@ -113,24 +120,30 @@ function UsersTab({ isSuper }) {
 
               {open === u.id && (
                 <div className="user-body">
-                  {isSuper && (
+                  {canMembers && (
                     <div className="field">
                       <label>Groupes (plusieurs possibles)</label>
-                      {groups.length === 0 && <span className="muted small">Aucun groupe — crées-en dans l'onglet Groupes.</span>}
+                      {lockedSelf && <span className="muted small">Tu ne peux pas modifier tes propres groupes.</span>}
+                      {lockedSuper && <span className="muted small">Seul un super admin peut modifier les groupes d'un super admin.</span>}
+                      {groups.length === 0 && <span className="muted small">Aucun groupe pour l'instant.</span>}
                       <div className="check-grid">
-                        {groups.map(g => (
-                          <label key={g.id} className="check">
-                            <input type="checkbox" checked={u.group_ids.includes(g.id)} onChange={() => toggleGroup(u, g.id)} />
-                            <span className="dot" style={{ background: g.color }} />{g.name}
-                          </label>
-                        ))}
+                        {groups.map(g => {
+                          const allowed = canEditGroups && g.can_assign;
+                          return (
+                            <label key={g.id} className={`check${allowed ? '' : ' disabled'}`}
+                              title={canEditGroups && !g.can_assign ? 'Ce groupe donne plus de droits que toi' : undefined}>
+                              <input type="checkbox" checked={u.group_ids.includes(g.id)} disabled={!allowed} onChange={() => toggleGroup(u, g.id)} />
+                              <span className="dot" style={{ background: g.color }} />{g.name}
+                            </label>
+                          );
+                        })}
                       </div>
                     </div>
                   )}
                   <div className="row wrap">
-                    {u.can_reset
+                    {canUsers && (u.can_reset
                       ? <button className="btn btn-ghost btn-sm" onClick={() => reset(u)}>🗝️ Mot de passe temporaire</button>
-                      : <span className="muted small">Mot de passe : réservé (ce compte a plus de droits que toi).</span>}
+                      : <span className="muted small">Mot de passe : réservé (ce compte a plus de droits que toi).</span>)}
                     {isSuper && !u.is_superadmin && u.id !== me.id && (
                       <button className="btn btn-ghost btn-sm danger" onClick={() => remove(u)}>Supprimer le compte</button>
                     )}
@@ -160,24 +173,24 @@ function UsersTab({ isSuper }) {
   );
 }
 
-/* ─── Groupes (super admin) ───────────────────────────────────────────────── */
+/* ─── Groupes (droit « Modifier les groupes ») ────────────────────────────── */
 function GroupsTab() {
+  const { access } = useAuth();
+  const isSuper = !!access?.is_superadmin;
   const [groups, setGroups]   = useState(null);
-  const [users, setUsers]     = useState([]);
   const [modules, setModules] = useState([]);
+  const [grantable, setGrantable] = useState([]);   // les droits que CETTE personne peut accorder (les siens)
   const [newName, setNewName]   = useState('');
   const [newColor, setNewColor] = useState('#d4af37');
   const [error, setError]       = useState(null);
 
   useEffect(() => {
-    Promise.all([adminApi.groups(), adminApi.users(), adminApi.modules()])
-      .then(([g, u, m]) => { setGroups(g); setUsers(u.users); setModules(m); })
+    Promise.all([adminApi.groups(), adminApi.modules()])
+      .then(([g, m]) => { setGroups(g); setModules(m.modules); setGrantable(m.grantable); })
       .catch(e => setError(e.message));
   }, []);
 
   if (!groups) return error ? <div className="panel"><div className="error-box">{error}</div></div> : <Loading />;
-
-  const count = (gid) => users.filter(u => u.group_ids.includes(gid)).length;
 
   const create = async () => {
     if (!newName.trim()) return;
@@ -199,14 +212,14 @@ function GroupsTab() {
   };
 
   const remove = async (g) => {
-    if (!confirm(`Supprimer le groupe « ${g.name} » ? Ses ${count(g.id)} membre(s) perdront les droits que ce groupe leur donnait.`)) return;
+    if (!confirm(`Supprimer le groupe « ${g.name} » ? Ses ${g.member_count} membre(s) perdront les droits que ce groupe leur donnait.`)) return;
     try { await adminApi.deleteGroup(g.id); setGroups(prev => prev.filter(x => x.id !== g.id)); setError(null); }
     catch (e) { setError(e.message); }
   };
 
   return (
     <div className="panel wide">
-      <p className="muted small">Un groupe décide de ce que ses membres peuvent voir et faire. Une personne peut être dans plusieurs groupes : elle a alors la somme de leurs droits. Le profil, lui, est ouvert à tout le monde.</p>
+      <p className="muted small">Un groupe décide de ce que ses membres peuvent voir et faire. Une personne peut être dans plusieurs groupes : elle a alors la somme de leurs droits. Le profil, lui, est ouvert à tout le monde.{!isSuper && ' Tu ne peux accorder que les droits que tu as toi-même, et seulement modifier les groupes qui ne donnent pas plus de droits que toi.'}</p>
       {error && <div className="error-box" onClick={() => setError(null)}>{error} ✕</div>}
 
       <div className="row">
@@ -217,14 +230,14 @@ function GroupsTab() {
       </div>
 
       <div className="group-list">
-        {groups.map(g => <GroupCard key={g.id} g={g} members={count(g.id)} modules={modules} patch={patch} remove={remove} />)}
+        {groups.map(g => <GroupCard key={g.id} g={g} members={g.member_count} modules={modules} grantable={grantable} patch={patch} remove={remove} />)}
         {groups.length === 0 && <p className="muted">Aucun groupe pour l'instant.</p>}
       </div>
     </div>
   );
 }
 
-function GroupCard({ g, members, modules, patch, remove }) {
+function GroupCard({ g, members, modules, grantable, patch, remove }) {
   const [name, setName] = useState(g.name);
   const commitName = async () => {
     const n = name.trim();
@@ -233,13 +246,16 @@ function GroupCard({ g, members, modules, patch, remove }) {
   };
 
   const roles    = modules.filter(m => m.category === 'roles');
+  const pollRights = modules.filter(m => m.category === 'poll');
   const screens  = modules.filter(m => m.category === 'screens');
   const door     = modules.find(m => m.key === 'settings');
   const sections = modules.filter(m => m.parent === 'settings');
   const has = (k) => g.module_keys.includes(k);
+  const locked = !g.editable;   // groupe plus puissant que soi : lecture seule
 
   // Cocher une section coche aussi la porte ; décocher la porte décoche toutes les sections
   const toggle = (key) => {
+    if (locked) return;
     const next = new Set(g.module_keys);
     if (next.has(key)) {
       next.delete(key);
@@ -252,8 +268,10 @@ function GroupCard({ g, members, modules, patch, remove }) {
   };
 
   const row = (m, sub) => (
-    <label key={m.key} className={`module-row${sub ? ' sub' : ''}`}>
-      <input type="checkbox" checked={has(m.key)} onChange={() => toggle(m.key)} />
+    <label key={m.key} className={`module-row${sub ? ' sub' : ''}${locked || (!has(m.key) && !grantable.includes(m.key)) ? ' disabled' : ''}`}>
+      <input type="checkbox" checked={has(m.key)} onChange={() => toggle(m.key)}
+        disabled={locked || (!has(m.key) && !grantable.includes(m.key))}
+        title={!locked && !has(m.key) && !grantable.includes(m.key) ? "Tu ne peux accorder que les droits que tu as toi-même" : undefined} />
       <span><strong>{m.label}</strong><span className="muted small"> — {m.description}</span></span>
     </label>
   );
@@ -261,18 +279,25 @@ function GroupCard({ g, members, modules, patch, remove }) {
   return (
     <div className="group-card" style={{ '--c': g.color }}>
       <div className="group-head">
-        <input type="color" className="swatch-input" value={g.color} onChange={e => patch(g, { color: e.target.value })} aria-label="Couleur" />
-        <input className="input group-name" value={name} maxLength={40}
+        <input type="color" className="swatch-input" value={g.color} onChange={e => patch(g, { color: e.target.value })} aria-label="Couleur" disabled={locked} />
+        <input className="input group-name" value={name} maxLength={40} disabled={locked}
           onChange={e => setName(e.target.value)} onBlur={commitName} onKeyDown={e => e.key === 'Enter' && e.currentTarget.blur()} />
         <span className="muted small">{members} membre{members > 1 ? 's' : ''}</span>
-        <button className="btn btn-ghost btn-sm danger" onClick={() => remove(g)}>Supprimer</button>
+        <button className="btn btn-ghost btn-sm danger" onClick={() => remove(g)} disabled={locked}>Supprimer</button>
       </div>
+      {locked && <div className="notice">Ce groupe donne plus de droits que toi : lecture seule.</div>}
 
       <div className="rights">
         <div className="rights-block">
           <div className="rights-title">Rôles dans le Bingo</div>
           {roles.map(m => row(m))}
         </div>
+        {pollRights.length > 0 && (
+          <div className="rights-block">
+            <div className="rights-title">Sondage du toupet suprême</div>
+            {pollRights.map(m => row(m))}
+          </div>
+        )}
         {screens.length > 0 && (
           <div className="rights-block">
             <div className="rights-title">Écrans</div>
@@ -387,16 +412,6 @@ function ImageSlot({ label, hint, url, upload, remove, onChange }) {
             onChange={e => { send(e.target.files?.[0]); e.target.value = ''; }} />
         </div>
       </div>
-    </div>
-  );
-}
-
-/* ─── Paramètres du streamer ──────────────────────────────────────────────── */
-function StreamerTab() {
-  return (
-    <div className="panel">
-      <h2 className="panel-title">📺 Paramètres du streamer</h2>
-      <p className="muted">Vide pour l'instant. La connexion à OBS (et bientôt le compte Twitch) se règle dans l'onglet <strong>Twitch</strong>.</p>
     </div>
   );
 }

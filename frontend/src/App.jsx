@@ -7,6 +7,7 @@ import BingoPage from './pages/BingoPage';
 import ProfilePage from './pages/ProfilePage';
 import TwitchPage from './pages/TwitchPage';
 import ManagePage from './pages/ManagePage';
+import PollPage from './pages/PollPage';
 import Loading from './components/Loading';
 import Avatar from './components/Avatar';
 import { ObsProvider, useObs } from './hooks/useObs';
@@ -18,6 +19,7 @@ import SiteBackground from './components/SiteBackground';
 // Le profil est ouvert à TOUTE personne connectée, même sans groupe (c'est tout ce qu'elle voit au début).
 const NAV = [
   { key: 'bingo',   label: '🎯 Bingo',   show: (can) => can('bingo.view', 'bingo.stream', 'bingo.admin') },
+  { key: 'poll',    label: '🗳️ Sondage', show: (can) => can('poll.vote', 'poll.admin') },
   { key: 'profile', label: '👤 Profil',  show: () => true },
   { key: 'twitch',  label: '📺 Twitch',  show: (can) => can('twitch') },
   { key: 'manage',  label: '⚙ Gestion',  show: (can) => can('settings') },   // la porte d'entrée des paramètres
@@ -81,6 +83,7 @@ function Shell() {
 
       <main className={`main${current === 'bingo' ? ' main-fit' : ''}`}>
         {current === 'bingo'   && <BingoPage />}
+        {current === 'poll'    && <PollPage />}
         {current === 'profile' && <ProfilePage />}
         {current === 'twitch'  && <TwitchPage />}
         {current === 'manage'  && <ManagePage />}

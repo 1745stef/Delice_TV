@@ -2,6 +2,51 @@
 
 Format : [semver](https://semver.org/) — MAJEUR.MINEUR.CORRECTIF
 
+## [2.5.0]
+### Ajouté
+- **Sondage du toupet suprême** (onglet « 🗳️ Sondage ») : quatre gages choisis par la modération, que les votants départagent.
+  - **Modération** : écrit les 4 gages (texte et/ou image) et la question, **ouvre** puis **ferme** le vote au bon moment, peut le **rouvrir** (les votes sont gardés) ou le **remettre à zéro** (les votes sont effacés, les gages gardés). Elle voit les résultats **en direct**, sans jamais savoir qui a voté quoi.
+  - **Votants** : un vote par personne, modifiable tant que le vote est ouvert. Ils ne voient **rien** tant que le sondage est en préparation, et **pas les résultats** pendant le vote ; une fois fermé, ils voient les résultats et le gagnant (égalité signalée).
+  - Le changement d'état (ouverture, fermeture, remise à zéro) s'affiche **en direct**, sans recharger la page.
+- **Deux nouveaux droits de groupe**, dans un bloc « Sondage du toupet suprême » : **Sondage — Voter** et **Sondage — Gérer**. Ils suivent les mêmes règles de délégation que les autres : on ne peut accorder que les droits qu'on possède.
+
+### Sécurité
+- Les gages et les votes ne sortent que par le serveur ; seule une ligne d'état sans contenu est lisible en temps réel.
+- Les gages ne se modifient qu'en préparation : on ne change pas les choix sous les yeux des votants.
+- Un vote ne peut viser qu'un des 4 choix (le serveur refuse tout autre : vide, texte, nombre hors limite…). Anti-spam : 60 votes par minute et par adresse IP.
+- Un compte supprimé voit son vote supprimé avec lui.
+- Le droit « Admin du Bingo » ne donne PAS accès au sondage : il faut un droit « Sondage ».
+
+### Mise à jour — à faire une seule fois
+- Dans Supabase, exécuter la fin de **`supabase_delice.sql`** (tables `delice_poll`, `delice_poll_options`, `delice_poll_votes`) — ou le fichier entier, sans danger.
+- Redéployer le backend et le frontend.
+- Donner « Sondage — Gérer » au groupe de la modération et « Sondage — Voter » aux groupes concernés (Gestion → Groupes).
+
+## [2.4.0]
+### Retiré
+- **La section « Streamer » de Gestion** et son droit « Paramètres du streamer ». Les réglages d'OBS restent dans l'onglet Twitch.
+- Dans l'onglet Twitch, le bloc « Compte Twitch (bientôt) » : il ne reste que la connexion à OBS.
+
+### Ajouté
+- **Deux nouveaux droits sous « Accès aux paramètres »** :
+  - **Modifier les groupes des autres** : ajouter ou retirer des personnes dans les groupes (onglet Gestion → Usagers).
+  - **Modifier les groupes** : créer, renommer, recolorer et supprimer des groupes, et choisir leurs droits (onglet Gestion → Groupes).
+- Cocher l'un d'eux coche aussi « Accès aux paramètres ». Avant, tout cela était réservé au super admin.
+
+### Sécurité — on ne peut jamais s'élever (vérifié par le serveur)
+- On n'accorde que des **droits qu'on possède soi-même** ; les cases des autres droits sont grisées.
+- On ne modifie que les groupes qui **ne donnent pas plus de droits que soi** (les autres sont en lecture seule et ne peuvent ni être renommés, ni vidés, ni supprimés).
+- On ne modifie **pas ses propres groupes** ni ceux d'un super admin.
+- On ne peut ajouter ou retirer une personne que dans des groupes qui ne donnent pas plus de droits que soi.
+- La suppression de comptes reste réservée au super admin.
+
+### Modifié
+- L'onglet « Profils des joueurs » s'appelle « Usagers » : il s'affiche avec « Profils des joueurs » (mots de passe) et/ou « Modifier les groupes des autres » (groupes).
+
+### Mise à jour
+- Optionnel, si des groupes avaient le droit « Paramètres du streamer » : `delete from delice_group_modules where module_key = 'settings.streamer';` (il est de toute façon ignoré).
+- Redéployer le backend et le frontend.
+
 ## [2.3.0]
 ### Modifié
 - **Les réglages OBS sont dans l'onglet Twitch**, sans passer par les paramètres. Le droit « Twitch » suffit (plus besoin d'« Accès aux paramètres » ni de « Paramètres du streamer »). La section « Paramètres du streamer » reste, vide pour l'instant.
