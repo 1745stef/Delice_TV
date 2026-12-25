@@ -228,16 +228,22 @@ select.input { cursor: pointer; }
 .bingo-live-dot { width: 9px; height: 9px; border-radius: 50%; background: #5b4a3a; }
 .bingo-live-dot.on { background: var(--gold-light); box-shadow: 0 0 0 3px rgba(243,217,122,.25), 0 0 10px rgba(243,217,122,.7); }
 
-/* La « scène » prend tout l'espace restant ; la grille choisit la plus grande taille de case --s
-   qui tient à la fois en largeur et en hauteur (cqw / cqh = taille de la scène). */
+/* La « scène » prend tout l'espace restant ; --s = la plus grande taille de case qui tient à la fois
+   en largeur et en hauteur (cqw / cqh = taille de la scène). Le toupet suprême est une carte À PART,
+   de la même taille --s, placée à gauche de la grille (donc +1 case en largeur dans le calcul). */
 .bingo-stage { flex: 1; min-height: 0; min-width: 0; container-type: size; display: flex; align-items: center; justify-content: center; }
-.bingo-grid {
+.bingo-main {
   --gap: 8px;
-  /* largeur : (cols + 1) cases · hauteur : (rows + 1) cases + la carte pleine (0,7 case) */
+  /* largeur : 1 (toupet) + (cols + 1) (grille + colonne des gages) cases · hauteur : (rows + 1) + carte pleine (0,7) */
   --s: max(24px, min(
-    calc((100cqw - var(--cols, 5) * var(--gap)) / (var(--cols, 5) + 1)),
+    calc((100cqw - (var(--cols, 5) + 1) * var(--gap)) / (var(--cols, 5) + 2)),
     calc((100cqh - (var(--rows, 5) + 1) * var(--gap)) / (var(--rows, 5) + 1.7))
   ));
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+}
+.bingo-grid {
   display: grid;
   grid-template-columns: repeat(var(--ccols, 6), var(--s));
   grid-template-rows: repeat(var(--crows, 6), var(--s)) calc(var(--s) * .7);
@@ -806,3 +812,29 @@ select.input { cursor: pointer; }
 
 @media (max-width: 600px) { .poll-grid { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .poll-bar span, .poll-card.clickable { transition: none; } }
+
+/* ═══ Toupet suprême : carte à part, indépendante du Bingo (aucun texte dessus) ═══ */
+.toupet-card { width: var(--s, 80px); height: var(--s, 80px); flex: none; }
+
+/* Dos : nu, sans ornement ni étiquette (on ne doit rien deviner) */
+.toupet-card.back {
+  background: radial-gradient(circle at 35% 25%, #7a1030 0%, var(--red-deep) 55%, #3a0710 100%);
+  border-color: var(--gold-dim);
+  cursor: default;
+}
+.toupet-card.back.img { background-image: var(--toupet-img); background-size: cover; background-position: center; background-repeat: no-repeat; }
+/* Déverrouillée par un admin : surbrillance, le streamer peut cliquer */
+.toupet-card.back.ready { border-color: var(--gold-light); animation: gageGlow 1.6s ease-in-out infinite; cursor: pointer; }
+.toupet-card.back.ready:hover:not(:disabled) { transform: scale(1.05); }
+.toupet-card.back.busy { opacity: .7; cursor: wait; }
+.toupet-card.face { cursor: pointer; }
+
+/* Vue admin : le contenu est visible pour elle/lui, avec le cadenas et le badge d'état */
+.toupet-card.admin.empty { background: linear-gradient(160deg, #2a0c14, #1d0910); border: 2px dashed var(--gold-dim); align-items: center; justify-content: center; display: flex; }
+.toupet-card.admin.unlocked { border-color: var(--gold-light); box-shadow: 0 0 14px rgba(243,217,122,.5); }
+.toupet-card.admin.unveiled { border-color: var(--gold-light); }
+
+@media (max-width: 700px) {
+  .bingo-main { flex-direction: row; gap: 6px; }
+  .toupet-card { width: var(--s, 52px); height: var(--s, 52px); }
+}

@@ -320,7 +320,8 @@ function GroupCard({ g, members, modules, grantable, patch, remove }) {
 const IMAGE_SLOTS = [
   { slot: 'puzzle', label: 'Image du casse-tête',   hint: 'Découpée en morceaux : chaque case encore cachée en montre un, comme un puzzle. L\'image est toujours affichée en entier et centrée, rien n\'est coupé.' },
   { slot: 'gage',   label: 'Dos des gages',         hint: 'La même image, entière et centrée, est répétée sur chaque carte gage (lignes, colonnes, diagonale).' },
-  { slot: 'full',   label: 'Dos du toupet suprême', hint: 'Une image unique, entière et centrée, pour la dernière carte (une longue bande tout en bas : une image large y est plus à l\'aise).' },
+  { slot: 'full',   label: 'Dos du gage suprême',   hint: 'Une image unique, entière et centrée, pour la dernière carte (une longue bande tout en bas : une image large y est plus à l\'aise).' },
+  { slot: 'toupet', label: 'Dos du toupet suprême', hint: 'Une image unique, entière et centrée, pour la carte à part (à gauche de la grille). Aucun texte n\'est écrit dessus : la surprise est gardée.' },
 ];
 
 function BingoTab() {

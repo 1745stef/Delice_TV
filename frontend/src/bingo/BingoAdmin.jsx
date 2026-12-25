@@ -17,7 +17,8 @@ function readImage(file) {
   });
 }
 
-// Vue admin : toutes les cases + les gages (une carte par ligne, colonne, diagonale, et le toupet suprême),
+// Vue admin : toutes les cases + les gages (une carte par ligne, colonne, diagonale, et le gage suprême),
+// + le toupet suprême : une carte À PART (à gauche de la grille) que les admins déverrouillent au moment opportun.
 // édition (texte et/ou image) et révélation des cases.
 // Les gages, eux, sont dévoilés par le streamer lui-même quand la ligne est réalisée.
 // Tout tient à l'écran, sans défilement.
@@ -27,6 +28,7 @@ export default function BingoAdmin({ onPreview }) {
   const [toggling, setToggling] = useState(false);
   const [cells, setCells]     = useState({});
   const [gages, setGages]     = useState({});       // line_key -> gage
+  const [toupet, setToupet]   = useState({ text: null, image_url: null, unlocked: false, revealed: false });
   const [loading, setLoading] = useState(true);
   const [error, setError]     = useState(null);
 
@@ -41,6 +43,7 @@ export default function BingoAdmin({ onPreview }) {
       setActive(!!d.active);
       setCells(Object.fromEntries(d.cells.map(c => [c.position, c])));
       setGages(Object.fromEntries((d.gages || []).map(g => [g.line_key, g])));
+      if (d.toupet) setToupet(d.toupet);
       setError(null);
     } catch (e) { setError(e.message); }
     finally { setLoading(false); }
@@ -62,7 +65,7 @@ export default function BingoAdmin({ onPreview }) {
   const hasContent = (x) => !!x && !!(x.text || x.image_url);
 
   const openEdit = (kind, id) => {
-    const src = kind === 'cell' ? cells[id] : gages[id];
+    const src = kind === 'cell' ? cells[id] : kind === 'toupet' ? toupet : gages[id];
     setForm({
       text: src?.text || '',
       image_url: src?.image_url || null,
@@ -96,6 +99,8 @@ export default function BingoAdmin({ onPreview }) {
         let saved = await bingoApi.saveCell(editing.id, payload);
         if (form.revealed !== !!saved.revealed) saved = await bingoApi.reveal(editing.id, form.revealed);
         setCells(prev => ({ ...prev, [editing.id]: saved }));
+      } else if (editing.kind === 'toupet') {
+        setToupet(await bingoApi.saveToupet(payload));
       } else {
         const saved = await bingoApi.saveGage(editing.id, payload);
         setGages(prev => ({ ...prev, [editing.id]: saved }));
@@ -127,6 +132,18 @@ export default function BingoAdmin({ onPreview }) {
     } catch (e) { setError(e.message); }
     finally { setToggling(false); }
   };
+
+  // Toupet suprême : déverrouiller (surbrillance chez les joueurs) / reverrouiller / remettre face cachée
+  const toupetAction = async (fn, e) => {
+    e?.stopPropagation();
+    setSaving(true);
+    setError(null);
+    try { setToupet(await fn()); }
+    catch (err) { setError(err.message); }
+    finally { setSaving(false); }
+  };
+  const toggleToupetLock = (e) => toupetAction(() => bingoApi.unlockToupet(!toupet.unlocked), e);
+  const resetToupet = (e) => toupetAction(() => bingoApi.resetToupet(), e);
 
   const toggleReveal = async (pos, e) => {
     e.stopPropagation();
@@ -175,7 +192,7 @@ export default function BingoAdmin({ onPreview }) {
       <div key={key} title={lineLabel(key)}
         className={`gage-card admin${key === 'full' ? ' full-card' : ''}${has ? ' face' : ' empty'}${g?.revealed ? ' unveiled' : ''}`}
         onClick={() => openEdit('gage', key)}>
-        <span className="gage-ribbon">{key === 'full' ? 'TOUPET SUPRÊME' : 'GAGE'}</span>
+        <span className="gage-ribbon">{key === 'full' ? 'GAGE SUPRÊME' : 'GAGE'}</span>
         {has ? <TileContent text={g.text} image_url={g.image_url} /> : <span className="bingo-tile-plus">+</span>}
         {g?.revealed ? <span className="gage-badge done">Dévoilé</span>
           : done && !has ? <span className="gage-badge warn">Gage manquant !</span>
@@ -185,7 +202,30 @@ export default function BingoAdmin({ onPreview }) {
     );
   };
 
+  // Toupet suprême (vue admin) : on voit le contenu ; le petit cadenas la déverrouille au moment opportun
+  const renderToupet = () => {
+    const has = hasContent(toupet);
+    return (
+      <div key="toupet" title="Toupet suprême"
+        className={`gage-card toupet-card admin${has ? ' face' : ' empty'}${toupet.unlocked ? ' unlocked' : ''}${toupet.revealed ? ' unveiled' : ''}`}
+        onClick={() => openEdit('toupet', 'toupet')}>
+        <span className="gage-ribbon">TOUPET SUPRÊME</span>
+        {has ? <TileContent text={toupet.text} image_url={toupet.image_url} /> : <span className="bingo-tile-plus">+</span>}
+        {has && !toupet.revealed && (
+          <button className={`bingo-eye${toupet.unlocked ? ' on' : ''}`} disabled={saving}
+            title={toupet.unlocked ? 'Reverrouiller' : 'Déverrouiller pour le streamer'} onClick={toggleToupetLock}>
+            {toupet.unlocked ? '🔓' : '🔒'}
+          </button>
+        )}
+        {toupet.revealed ? <span className="gage-badge done">Dévoilé</span>
+          : toupet.unlocked ? <span className="gage-badge ready">Déverrouillé</span>
+          : null}
+      </div>
+    );
+  };
+
   const editingGage = editing?.kind === 'gage';
+  const editingToupet = editing?.kind === 'toupet';
 
   return (
     <div className="bingo-wrap">
@@ -207,20 +247,24 @@ export default function BingoAdmin({ onPreview }) {
       </div>
 
       {/* Grille étendue : gages à droite (lignes), en bas (colonnes), coin bas-droit (diagonale),
-          puis le toupet suprême sur toute la largeur. S'adapte à la place disponible : aucun défilement. */}
+          puis le gage suprême sur toute la largeur. Le toupet suprême est une carte à part, à gauche de la grille.
+          S'adapte à la place disponible : aucun défilement. */}
       <div className="bingo-body">
       <aside className="bingo-legend"><ObsLegend /></aside>
       <div className="bingo-stage">
-        <div className="bingo-grid" style={{ '--cols': cols, '--rows': rows, '--ccols': cols + 1, '--crows': rows + 1 }}>
-          {Array.from({ length: rows + 1 }, (_, r) =>
-            Array.from({ length: cols + 1 }, (_, c) => {
-              if (r < rows && c < cols) return renderCell(r * cols + c);
-              if (r < rows) return renderGage(`row-${r}`);
-              if (c < cols) return renderGage(`col-${c}`);
-              return renderGage('diag');
-            })
-          ).flat()}
-          {renderGage('full')}
+        <div className="bingo-main" style={{ '--cols': cols, '--rows': rows, '--ccols': cols + 1, '--crows': rows + 1 }}>
+          {renderToupet()}
+          <div className="bingo-grid">
+            {Array.from({ length: rows + 1 }, (_, r) =>
+              Array.from({ length: cols + 1 }, (_, c) => {
+                if (r < rows && c < cols) return renderCell(r * cols + c);
+                if (r < rows) return renderGage(`row-${r}`);
+                if (c < cols) return renderGage(`col-${c}`);
+                return renderGage('diag');
+              })
+            ).flat()}
+            {renderGage('full')}
+          </div>
         </div>
       </div>
       </div>
@@ -229,13 +273,13 @@ export default function BingoAdmin({ onPreview }) {
         <div className="modal-overlay" onClick={() => setEditing(null)}>
           <div className="modal" onClick={e => e.stopPropagation()}>
             <h3 className="modal-title">
-              {editingGage ? `Gage — ${lineLabel(editing.id)}` : `Case ${editing.id + 1}`}
+              {editingToupet ? 'Toupet suprême' : editingGage ? `Gage — ${lineLabel(editing.id)}` : `Case ${editing.id + 1}`}
             </h3>
 
             {editingGage && (
               <p className="muted small">
                 {editing.id === 'full'
-                  ? 'Le streamer pourra dévoiler le toupet suprême seulement quand TOUTES les cases de la grille seront révélées.'
+                  ? 'Le streamer pourra dévoiler le gage suprême seulement quand TOUTES les cases de la grille seront révélées.'
                   : 'Le streamer dévoilera ce gage lui-même, en cliquant sur la carte, une fois la ligne réalisée (toutes ses cases révélées).'}
               </p>
             )}
@@ -263,7 +307,26 @@ export default function BingoAdmin({ onPreview }) {
               </div>
             </div>
 
-            {editingGage ? (
+            {editingToupet ? (
+              <div className="muted small">
+                Carte à part, indépendante du Bingo. Rien n'est écrit dessus pour les joueurs : la surprise est gardée.
+                Tu la <strong>déverrouilles</strong> au moment opportun (elle se met en surbrillance), puis le streamer la dévoile en cliquant dessus.
+                <div style={{ marginTop: 6 }}>
+                  État : {toupet.revealed ? 'dévoilée par le streamer' : toupet.unlocked ? 'déverrouillée (en surbrillance)' : 'verrouillée'}
+                </div>
+                <div className="row wrap" style={{ marginTop: 8 }}>
+                  {!toupet.revealed && (
+                    <button className="btn btn-ghost btn-sm" disabled={saving || !hasContent(toupet)} onClick={toggleToupetLock}>
+                      {toupet.unlocked ? '🔒 Reverrouiller' : '🔓 Déverrouiller pour le streamer'}
+                    </button>
+                  )}
+                  {(toupet.revealed || toupet.unlocked) && (
+                    <button className="btn btn-ghost btn-sm" disabled={saving} onClick={resetToupet}>Remettre face cachée</button>
+                  )}
+                </div>
+                {!hasContent(toupet) && <div style={{ marginTop: 6 }}>Enregistre d'abord un texte ou une image pour pouvoir la déverrouiller.</div>}
+              </div>
+            ) : editingGage ? (
               <div className="muted small">
                 {editing.id === 'full' ? 'Grille' : 'Ligne'} : {lineDone(editing.id) ? (editing.id === 'full' ? 'pleine ✓' : 'réalisée ✓') : (editing.id === 'full' ? 'pas encore pleine' : 'pas encore réalisée')}
                 {' · '}Gage : {gages[editing.id]?.revealed ? 'dévoilé par le joueur' : 'face cachée'}

@@ -27,9 +27,11 @@ const cssUrl = (u) => `url("${String(u).replace(/"/g, '%22')}")`;
 //  • Un admin ouvre → confettis, puis les cartes apparaissent en « zoom depuis le centre ».
 //  • Case révélée en direct → baguette magique, puis la case se retourne.
 //  • Dos des cartes : une image découpée en casse-tête sur les cases cachées, la même image répétée sur
-//    les gages, une image unique sur le toupet suprême (réglées dans Gestion → Bingo).
+//    les gages, une image unique sur le gage suprême et une autre sur le toupet suprême (réglées dans Gestion → Bingo).
 //  • Gages : une carte au bout de chaque ligne, sous chaque colonne, dans le coin (diagonale
-//    haut-gauche → bas-droite) et, tout en bas, le « toupet suprême ». Le streamer clique sur le dos de
+//    haut-gauche → bas-droite) et, tout en bas, le « gage suprême ».
+//  • Toupet suprême : une carte À PART, à gauche de la grille, indépendante du Bingo. Un admin la déverrouille
+//    (elle se met en surbrillance), puis le streamer la dévoile. Rien d'écrit dessus : la surprise est gardée. Le streamer clique sur le dos de
 //    la carte pour la dévoiler, mais seulement quand TOUTES les cases de la ligne sont révélées
 //    (pour la carte pleine : toutes les cases de la grille).
 // Tout se met à jour en temps réel (Supabase Realtime), sans recharger la page.
@@ -52,6 +54,10 @@ export default function BingoPlayer({ readOnly = false }) {
   const [flipped, setFlipped] = useState({});      // cases révélées en direct (retournement)
   const [gageFlip, setGageFlip] = useState({});    // gages dévoilés en direct (retournement)
   const [busyGage, setBusyGage] = useState(null);  // gage en cours de dévoilement
+  const [toupet, setToupet]   = useState({ unlocked: false, revealed: false });   // carte à part : { unlocked, revealed, text?, image_url? }
+  const [toupetFlip, setToupetFlip] = useState(false);
+  const [busyToupet, setBusyToupet] = useState(false);
+  const toupetRef = useRef({ unlocked: false, revealed: false });
 
   const activeRef = useRef(false);
   const libReady  = useRef(false);
@@ -71,6 +77,15 @@ export default function BingoPlayer({ readOnly = false }) {
     timers.current[`c${pos}`] = setTimeout(() => endCast(pos, true), REVEAL_MAX_MS);
   }, [endCast]);
 
+  // Met à jour la carte à part ; le retournement ne joue que si elle vient d'être dévoilée EN DIRECT
+  const applyToupet = useCallback((next, animate = false) => {
+    const prev = toupetRef.current;
+    if (animate && next.revealed && !prev.revealed) setToupetFlip(true);
+    if (!next.revealed) { setToupetFlip(false); setZoom(z => (z?.toupet ? null : z)); }
+    toupetRef.current = next;
+    setToupet(next);
+  }, []);
+
   // Bascule ouverte / fermée. celebrate = vrai seulement quand l'ouverture arrive EN DIRECT.
   const applyActive = useCallback((next, celebrate) => {
     const was = activeRef.current;
@@ -88,9 +103,10 @@ export default function BingoPlayer({ readOnly = false }) {
     }
     if (!next && was) {
       setCells({}); setGages({}); setCasting({}); setFlipped({}); setGageFlip({});
+      applyToupet({ unlocked: false, revealed: false });
       setConfetti(false); setZoom(null); setIntro(false);
     }
-  }, []);
+  }, [applyToupet]);
 
   const load = useCallback(async (celebrate = false) => {
     try {
@@ -99,11 +115,12 @@ export default function BingoPlayer({ readOnly = false }) {
       setImages(d.images || {});
       setCells(Object.fromEntries(d.cells.map(c => [c.position, c])));
       setGages(Object.fromEntries((d.gages || []).map(g => [g.line_key, g])));
+      applyToupet(d.toupet || { unlocked: false, revealed: false });
       applyActive(!!d.active, celebrate);
       setError(null);
     } catch (e) { setError(e.message); }
     finally { setLoading(false); }
-  }, [applyActive]);
+  }, [applyActive, applyToupet]);
 
   // Précharge le lecteur d'animations (pour que la baguette / les confettis soient prêts)
   useEffect(() => {
@@ -164,9 +181,18 @@ export default function BingoPlayer({ readOnly = false }) {
       }
     });
 
+    // Toupet suprême : déverrouillée par un admin (surbrillance) puis dévoilée par le streamer
+    listen('toupet', 'bingo_toupet_public', (payload) => {
+      if (!activeRef.current) return;
+      if (payload.eventType === 'DELETE') { applyToupet({ unlocked: false, revealed: false }); return; }
+      const n = payload.new;
+      if (!n) return;
+      applyToupet({ unlocked: !!n.unlocked, revealed: !!n.revealed, ...(n.revealed ? { text: n.text, image_url: n.image_url } : {}) }, true);
+    });
+
     load(false);
     return () => { channels.forEach(ch => supabase.removeChannel(ch)); };
-  }, [load, applyActive, startCast, endCast]);
+  }, [load, applyActive, applyToupet, startCast, endCast]);
 
   // Lignes réalisées = toutes leurs cases sont révélées
   const lines = useMemo(() => bingoLines(grid.cols, grid.rows), [grid]);
@@ -186,6 +212,17 @@ export default function BingoPlayer({ readOnly = false }) {
     finally { setBusyGage(null); }
   };
 
+  const revealToupet = async () => {
+    if (readOnly || busyToupet || !toupet.unlocked || toupet.revealed) return;
+    setBusyToupet(true);
+    setError(null);
+    try {
+      const r = await bingoApi.revealToupet();
+      applyToupet({ unlocked: true, revealed: true, text: r.text, image_url: r.image_url }, true);
+    } catch (e) { setError(e.message); }
+    finally { setBusyToupet(false); }
+  };
+
   if (loading) return <div className="loading">Chargement...</div>;
 
   const { cols, rows } = grid;
@@ -201,6 +238,7 @@ export default function BingoPlayer({ readOnly = false }) {
     ...(puzzleRatio ? { '--ar': puzzleRatio } : {}),
     ...(images.gage ? { '--gage-img': cssUrl(images.gage) } : {}),
     ...(images.full ? { '--full-img': cssUrl(images.full) } : {}),
+    ...(images.toupet ? { '--toupet-img': cssUrl(images.toupet) } : {}),
   };
 
   const renderCell = (pos, baseStyle) => {
@@ -229,6 +267,25 @@ export default function BingoPlayer({ readOnly = false }) {
     );
   };
 
+  // Toupet suprême : une carte à part. AUCUN texte ni étiquette dessus avant le dévoilement (la surprise est gardée) :
+  // dos de carte nu, qui se met en surbrillance quand un admin la déverrouille.
+  const renderToupet = (style) => {
+    if (toupet.revealed) {
+      return (
+        <button key="toupet" style={style} className={`gage-card toupet-card face${toupetFlip ? ' flip' : ''}`}
+          onClick={() => setZoom({ ...toupet, gage: true, toupet: true, title: 'Toupet suprême' })}>
+          <span className="gage-ribbon">TOUPET SUPRÊME</span>
+          <TileContent text={toupet.text} image_url={toupet.image_url} />
+        </button>
+      );
+    }
+    const canClick = toupet.unlocked && !readOnly && !busyToupet;
+    return (
+      <button key="toupet" style={style} aria-label="Carte cachée" disabled={!canClick} onClick={revealToupet}
+        className={`gage-card toupet-card back${images.toupet ? ' img' : ''}${toupet.unlocked ? ' ready' : ''}${busyToupet ? ' busy' : ''}`} />
+    );
+  };
+
   // Carte « gage » : dos de carte (terne / prête) ou face dévoilée
   const renderGage = (key, style) => {
     if (!lineMap[key]) return <div key={key} className="bingo-spacer" aria-hidden="true" />;
@@ -240,7 +297,7 @@ export default function BingoPlayer({ readOnly = false }) {
         <button key={key} style={style} title={`Gage — ${label}`}
           className={`gage-card face${full ? ' full-card' : ''}${gageFlip[key] ? ' flip' : ''}`}
           onClick={() => setZoom({ ...g, gage: true, title: `Gage — ${label}` })}>
-          <span className="gage-ribbon">{full ? 'TOUPET SUPRÊME' : 'GAGE'}</span>
+          <span className="gage-ribbon">{full ? 'GAGE SUPRÊME' : 'GAGE'}</span>
           <TileContent text={g.text} image_url={g.image_url} />
         </button>
       );
@@ -256,7 +313,7 @@ export default function BingoPlayer({ readOnly = false }) {
         onClick={() => revealGage(key)}>
         <span className="gage-emblem">
           <span className="gage-gem">♦</span>
-          <span className="gage-label">{ready ? (readOnly ? label : 'Dévoiler') : (full ? 'Toupet suprême' : 'Gage')}</span>
+          <span className="gage-label">{ready ? (readOnly ? label : 'Dévoiler') : (full ? 'Gage suprême' : 'Gage')}</span>
         </span>
       </button>
     );
@@ -283,19 +340,22 @@ export default function BingoPlayer({ readOnly = false }) {
 
           {/* Tout tient à l'écran, sans défilement : la grille s'adapte à la place disponible.
               Cartes gage : colonne de droite (lignes), rangée du bas (colonnes), coin (diagonale),
-              puis le toupet suprême sur toute la largeur, tout en bas. */}
+              puis le gage suprême sur toute la largeur, tout en bas. Le toupet suprême est à gauche de la grille. */}
           <div className="bingo-stage">
-            <div className={`bingo-grid${intro ? ' intro' : ''}`} style={gridStyle}>
-              {Array.from({ length: rows + 1 }, (_, r) =>
-                Array.from({ length: cols + 1 }, (_, c) => {
-                  const style = { '--d': `${delayAt(r, c)}ms` };
-                  if (r < rows && c < cols) return renderCell(r * cols + c, style);
-                  if (r < rows) return renderGage(`row-${r}`, style);
-                  if (c < cols) return renderGage(`col-${c}`, style);
-                  return renderGage('diag', style);
-                })
-              ).flat()}
-              {renderGage('full', { '--d': `${delayAt(rows + 1, cols / 2)}ms` })}
+            <div className={`bingo-main${intro ? ' intro' : ''}`} style={gridStyle}>
+              {renderToupet({ '--d': `${delayAt(0, -1)}ms` })}
+              <div className="bingo-grid">
+                {Array.from({ length: rows + 1 }, (_, r) =>
+                  Array.from({ length: cols + 1 }, (_, c) => {
+                    const style = { '--d': `${delayAt(r, c)}ms` };
+                    if (r < rows && c < cols) return renderCell(r * cols + c, style);
+                    if (r < rows) return renderGage(`row-${r}`, style);
+                    if (c < cols) return renderGage(`col-${c}`, style);
+                    return renderGage('diag', style);
+                  })
+                ).flat()}
+                {renderGage('full', { '--d': `${delayAt(rows + 1, cols / 2)}ms` })}
+              </div>
             </div>
           </div>
         </>

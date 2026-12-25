@@ -1,5 +1,5 @@
 // Lignes du Bingo qui portent un gage : chaque ligne, chaque colonne, la diagonale
-// haut-gauche → bas-droite (grille carrée seulement), et le « toupet suprême » (carte pleine : toutes les cases).
+// haut-gauche → bas-droite (grille carrée seulement), et le « gage suprême » (carte pleine : toutes les cases).
 // Même logique que le backend.
 export function bingoLines(cols, rows) {
   const lines = [];
@@ -18,7 +18,7 @@ export function bingoLines(cols, rows) {
 
 export function lineLabel(key) {
   if (key === 'diag') return 'Diagonale';
-  if (key === 'full') return 'Toupet suprême';
+  if (key === 'full') return 'Gage suprême';
   const [type, n] = key.split('-');
   return `${type === 'row' ? 'Ligne' : 'Colonne'} ${Number(n) + 1}`;
 }

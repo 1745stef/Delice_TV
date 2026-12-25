@@ -60,7 +60,7 @@ Mets l'adresse Netlify dans `FRONTEND_URL` côté Render (sans `/` final ; plusi
 - **Inscription** : depuis la page de connexion. Un nouvel inscrit n'est dans **aucun groupe** : il arrive sur son **profil** (nom affiché, avatar) et ne voit rien d'autre. Le profil est ouvert à tout le monde.
 - **Gestion → Profils des joueurs** : le super admin ajoute les gens aux groupes (une personne peut être dans plusieurs groupes), génère un mot de passe temporaire, supprime un compte. Les inscrits sans groupe sont signalés.
 - **Gestion → Groupes** (super admin seulement) : on crée autant de groupes que voulu et on coche, pour chacun, ses droits. Quelqu'un dans plusieurs groupes a la somme de leurs droits. Les changements s'appliquent tout de suite, sans reconnexion.
-- **Gestion → Bingo** : taille de la grille et images (casse-tête, dos des gages, dos du toupet suprême).
+- **Gestion → Bingo** : taille de la grille et images (casse-tête, dos des gages, dos du gage suprême, dos du toupet suprême).
 - **Gestion → Aspect visuel** : nom du site, icône (favicon), logo, image d'arrière-plan (avec réglage d'assombrissement), arrière-plan de l'écran de connexion, image du bouton « Son OBS ».
 
 Groupes créés au départ (modifiables) : **Admins** (Bingo admin), **Streamer** (Bingo streamer + Twitch), **Joueurs** (aucun droit — à définir plus tard).
@@ -113,7 +113,8 @@ Un admin du Bingo clique sur **🔊 Son OBS** : le son se joue dans l'OBS du str
 - La grille tient sur l'écran, sans défilement (ordinateur et téléphone).
 - **Gages** : une carte au bout de chaque ligne (à droite), sous chaque colonne (en bas) et dans le coin pour la diagonale haut-gauche → bas-droite (grille carrée seulement). Les admins écrivent chaque gage (texte et/ou image).
 - Une ligne est **réalisée** quand toutes ses cases sont révélées. Le streamer clique alors sur le dos de la carte : elle se retourne, pour tout le monde en direct. Le serveur refuse le clic sinon.
-- **Toupet suprême** : la case supplémentaire tout en bas. Elle ne se dévoile que lorsque **toutes** les cases de la grille sont révélées.
+- **Gage suprême** : la case supplémentaire tout en bas. Elle ne se dévoile que lorsque **toutes** les cases de la grille sont révélées.
+- **Toupet suprême** : une carte à part, à côté de la grille, indépendante du Bingo. Les admins écrivent son contenu puis la **déverrouillent** au moment opportun (elle se met en surbrillance, sans rien révéler) ; le streamer la dévoile en cliquant dessus.
 - **Dos des cartes** (Gestion → Bingo) : une image découpée en **casse-tête** sur les cases cachées, une image **répétée** sur chaque gage, et une image **unique** sur le toupet suprême. Les images sont toujours affichées **en entier et centrées** (jamais coupées) ; si leurs proportions diffèrent de celles de la carte, du velours rouge complète les bords.
 - Un admin peut remettre un gage face cachée (clic par erreur). Fermer la grille ramène tout le monde à l'écran d'attente.
 - Pour tester en streamer : crée un compte de test, mets-le dans le groupe *Streamer*. (Le super admin a tous les droits, y compris celui de dévoiler.)

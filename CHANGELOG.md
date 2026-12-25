@@ -2,6 +2,24 @@
 
 Format : [semver](https://semver.org/) — MAJEUR.MINEUR.CORRECTIF
 
+## [2.6.0]
+### Ajouté
+- **Toupet suprême** : une nouvelle carte, à droite de l'encadré OBS (donc à gauche de la grille), **indépendante du Bingo** — pas de ligne à compléter, elle ne compte dans aucune case révélée.
+  - Les admins écrivent son contenu (texte et/ou image), puis la **déverrouillent** au moment opportun : elle se met alors **en surbrillance** chez tout le monde. Aucun texte ni étiquette n'apparaît dessus avant ce moment : la surprise est gardée.
+  - Le **streamer la dévoile** en cliquant dessus (comme un gage). Les admins peuvent la remettre face cachée.
+  - Visible seulement quand la grille est ouverte, avec son propre dos de carte réglable dans Gestion → Bingo.
+  - Aucun lien avec le sondage.
+
+### Modifié (renommage)
+- L'ancienne grande carte du bas (la « carte pleine », qui exigeait toutes les cases révélées) s'appelle maintenant **« Gage suprême »**. Son fonctionnement ne change pas.
+- Dans Gestion → Bingo : l'emplacement d'image existant devient **« Dos du gage suprême »** (ton image est conservée) ; un nouvel emplacement **« Dos du toupet suprême »** est ajouté pour la nouvelle carte.
+- Le sondage garde son nom (« Sondage du toupet suprême ») — il ne désigne pas cette nouvelle carte et n'a aucun lien avec elle.
+
+### Mise à jour — à faire une seule fois
+1. Exécuter la fin de **`supabase_bingo.sql`** (tables `bingo_toupet`, `bingo_toupet_public`) — sans danger si relancé en entier.
+2. Redéployer le backend et le frontend.
+3. Dans Gestion → Bingo, régler le dos du toupet suprême si tu veux une image différente du dos des gages.
+
 ## [2.5.0]
 ### Ajouté
 - **Sondage du toupet suprême** (onglet « 🗳️ Sondage ») : quatre gages choisis par la modération, que les votants départagent.

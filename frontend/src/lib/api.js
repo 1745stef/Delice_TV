@@ -61,6 +61,11 @@ export const bingoApi = {
   saveGage:   (key, data)     => apiFetch(`/bingo/admin/gages/${key}`, json('PUT', data)),
   resetGage:  (key)           => apiFetch(`/bingo/admin/gages/${key}/reset`, json('POST')),
   revealGage: (key)           => apiFetch(`/bingo/gage/${key}/reveal`, json('POST')),
+  // Toupet suprême : carte à part (les admins la déverrouillent, le streamer la dévoile)
+  saveToupet:   (data)        => apiFetch('/bingo/admin/toupet', json('PUT', data)),
+  unlockToupet: (unlocked)    => apiFetch('/bingo/admin/toupet/unlock', json('POST', { unlocked })),
+  resetToupet:  ()            => apiFetch('/bingo/admin/toupet/reset', json('POST')),
+  revealToupet: ()            => apiFetch('/bingo/toupet/reveal', json('POST')),
 };
 
 // Gestion (super admin)

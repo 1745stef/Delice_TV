@@ -550,10 +550,11 @@ app.delete('/admin/groups/:id', requireModule('settings.groups'), async (req, re
 // Taille de la grille : table delice_settings (réglée par le super admin dans Gestion).
 const BINGO_BUCKET = BUCKET;   // images rangées sous bingo/
 
-const BINGO_IMAGE_SLOTS = {   // casse-tête (dos des cases), dos des gages, dos du toupet suprême
+const BINGO_IMAGE_SLOTS = {   // casse-tête (dos des cases), dos des gages, dos du gage suprême, dos du toupet suprême
   puzzle: 'bingo_puzzle_url',
   gage:   'bingo_gage_back_url',
-  full:   'bingo_full_back_url',
+  full:   'bingo_full_back_url',      // dos du GAGE suprême (grande carte du bas)
+  toupet: 'bingo_toupet_back_url',    // dos du TOUPET suprême (carte à part, à côté de la grille)
 };
 
 async function getBingoConfig() {
@@ -602,9 +603,9 @@ async function bingoRemoveImage(url) {
   try { await supabase.storage.from(BINGO_BUCKET).remove([path]); } catch {}
 }
 
-// ─── Gages : une carte par ligne, par colonne, pour la diagonale et pour la carte pleine ──
+// ─── Gages : une carte par ligne, par colonne, pour la diagonale et pour le gage suprême ──
 // Clés : row-0 … row-N, col-0 … col-N, diag (haut-gauche → bas-droite, grille carrée seulement)
-// et full (« toupet suprême » : disponible seulement quand TOUTES les cases sont révélées).
+// et full (« gage suprême » : disponible seulement quand TOUTES les cases sont révélées).
 // Une ligne est « réalisée » quand TOUTES ses cases sont révélées aux joueurs.
 // Le gage d'une ligne n'est connu du streamer que lorsqu'il le dévoile lui-même.
 //   • bingo_gages        : tous les gages (admins seulement, aucune policy RLS)
@@ -645,9 +646,11 @@ app.get('/bingo/player', requireModule('bingo.view', 'bingo.stream', 'bingo.admi
   if (cellsRes.error) return res.status(500).json({ error: cellsRes.error.message });
   if (gagesRes.error) console.error('bingo_gages_public :', gagesRes.error.message);   // SQL pas à jour ?
 
+  let toupet = { unlocked: false, revealed: false };
+  try { toupet = toupetState(await getToupet()); } catch (e) { console.error('bingo_toupet :', e.message); }   // SQL pas à jour ?
   const keys = bingoGageKeys(req.bingoCfg);
   res.json({
-    cols, rows, images, active: true,
+    cols, rows, images, active: true, toupet,
     cells:  (cellsRes.data || []).filter(c => c.position < cols * rows),
     gages:  (gagesRes.data || []).filter(g => keys.has(g.line_key)),
   });
@@ -660,8 +663,10 @@ app.get('/bingo/admin', requireModule('bingo.admin'), withBingoCfg, async (req, 
   if (error) return res.status(500).json({ error: error.message });
   const gagesRes = await supabase.from('bingo_gages').select('*');
   if (gagesRes.error) console.error('bingo_gages :', gagesRes.error.message);   // SQL pas à jour ?
+  let toupet = toupetAdminView({});
+  try { toupet = toupetAdminView(await getToupet()); } catch (e) { console.error('bingo_toupet :', e.message); }   // SQL pas à jour ?
   const keys = bingoGageKeys(req.bingoCfg);
-  res.json({ cols, rows, active: await getBingoActive(),
+  res.json({ cols, rows, active: await getBingoActive(), toupet,
              cells:  (data || []).filter(c => c.position < cols * rows),
              gages:  (gagesRes.data || []).filter(g => keys.has(g.line_key)) });
 });
@@ -693,6 +698,8 @@ app.post('/bingo/admin/active', requireModule('bingo.admin'), withBingoCfg, asyn
         const { error } = await supabase.from('bingo_gages_public').upsert(gRows, { onConflict: 'line_key' });
         if (error) return res.status(500).json({ error: error.message });
       }
+      // Toupet suprême : son état (déverrouillé ? dévoilé ?) est republié à l'ouverture
+      try { await publishToupet(await getToupet()); } catch (e) { console.error('bingo_toupet_public :', e.message); }
     }
     const { error } = await supabase.from('bingo_state')
       .upsert({ id: 1, active, updated_by: req.user.username, updated_at: now }, { onConflict: 'id' });
@@ -700,6 +707,7 @@ app.post('/bingo/admin/active', requireModule('bingo.admin'), withBingoCfg, asyn
     if (!active) {
       await supabase.from('bingo_public').delete().gte('position', 0);
       await supabase.from('bingo_gages_public').delete().neq('line_key', '');
+      await supabase.from('bingo_toupet_public').delete().eq('id', 1);
     }
     res.json({ active });
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -847,7 +855,7 @@ app.post('/bingo/admin/gages/:key/reset', requireModule('bingo.admin'), withBing
 
 // Le streamer dévoile LUI-MÊME le gage d'une ligne.
 // Refusé tant que la ligne n'est pas réalisée (= toutes ses cases révélées).
-// La « toupet suprême » (key = full) n'est disponible que lorsque TOUTES les cases sont révélées.
+// Le « gage suprême » (key = full) n'est disponible que lorsque TOUTES les cases sont révélées.
 app.post('/bingo/gage/:key/reveal', requireModule('bingo.stream'), withBingoCfg, async (req, res) => {
   try {
     const line = bingoLineFromReq(req, res);
@@ -868,11 +876,11 @@ app.post('/bingo/gage/:key/reveal', requireModule('bingo.stream'), withBingoCfg,
       .select('position').in('position', line.positions);
     if (cellsErr) return res.status(500).json({ error: friendlyDbError(cellsErr) });
     if ((pubCells || []).length < line.positions.length) {
-      return res.status(403).json({ error: line.key === 'full' ? "Le toupet suprême n'est disponible que lorsque toutes les cases sont révélées" : "Cette ligne n'est pas encore réalisée" });
+      return res.status(403).json({ error: line.key === 'full' ? "Le gage suprême n'est disponible que lorsque toutes les cases sont révélées" : "Cette ligne n'est pas encore réalisée" });
     }
 
     if (!gage || (!gage.text && !gage.image_url)) {
-      return res.status(404).json({ error: line.key === 'full' ? "Aucun toupet suprême n'a été prévu" : "Aucun gage n'a été prévu pour cette ligne" });
+      return res.status(404).json({ error: line.key === 'full' ? "Aucun gage suprême n'a été prévu" : "Aucun gage n'a été prévu pour cette ligne" });
     }
 
     const now = new Date().toISOString();
@@ -884,6 +892,97 @@ app.post('/bingo/gage/:key/reveal', requireModule('bingo.stream'), withBingoCfg,
 
     res.json({ line_key: gage.line_key, text: gage.text, image_url: gage.image_url, revealed_at: now });
   } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ─── Toupet suprême : une carte à part, indépendante de la grille ────────────
+// Pas de ligne à compléter : les admins la DÉVERROUILLENT au moment opportun (elle se met alors en surbrillance chez
+// tout le monde), puis le streamer la dévoile en cliquant dessus. Visible seulement quand la grille est ouverte.
+// Aucun lien avec le sondage ni avec le gage suprême.
+//   • bingo_toupet        : texte / image + état (admins seulement, aucune policy RLS)
+//   • bingo_toupet_public : état seulement (déverrouillée ? dévoilée ?) — le contenu n'y figure qu'une fois dévoilée
+async function getToupet() {
+  const { data, error } = await supabase.from('bingo_toupet').select('*').eq('id', 1).maybeSingle();
+  if (error) throw error;
+  return data || { id: 1, text: null, image_url: null, unlocked: false, revealed: false, revealed_at: null };
+}
+
+// Ce que voit un joueur : l'état, et le contenu SEULEMENT une fois dévoilée
+const toupetState = (t) => ({ unlocked: !!t.unlocked, revealed: !!t.revealed, ...(t.revealed ? { text: t.text || null, image_url: t.image_url || null } : {}) });
+const toupetAdminView = (t) => ({ text: t.text || null, image_url: t.image_url || null, unlocked: !!t.unlocked, revealed: !!t.revealed });
+
+async function publishToupet(t) {
+  const row = {
+    id: 1, unlocked: !!t.unlocked, revealed: !!t.revealed,
+    text: t.revealed ? (t.text || null) : null, image_url: t.revealed ? (t.image_url || null) : null,
+    updated_at: new Date().toISOString(),
+  };
+  const { error } = await supabase.from('bingo_toupet_public').upsert(row, { onConflict: 'id' });
+  if (error) throw error;
+}
+
+// Enregistre, et republie tout de suite si la grille est ouverte
+async function saveToupet(patch, username) {
+  const cur = await getToupet();
+  const next = { ...cur, ...patch, id: 1, updated_by: username || cur.updated_by || null, updated_at: new Date().toISOString() };
+  const { error } = await supabase.from('bingo_toupet').upsert(next, { onConflict: 'id' });
+  if (error) throw error;
+  if (await getBingoActive()) await publishToupet(next);
+  return next;
+}
+
+// Écrire le contenu (texte et/ou image)
+app.put('/bingo/admin/toupet', requireModule('bingo.admin'), async (req, res) => {
+  try {
+    const { text, image, remove_image } = req.body || {};
+    const cur = await getToupet();
+    let image_url = cur.image_url || null;
+    if (remove_image && image_url) { await bingoRemoveImage(image_url); image_url = null; }
+    if (image?.base64) {
+      const url = await bingoUploadImage('toupet', image);
+      if (image_url) await bingoRemoveImage(image_url);
+      image_url = url;
+    }
+    const nextText = text !== undefined ? (String(text).trim() || null) : (cur.text || null);
+    const empty = !nextText && !image_url;
+    // plus aucun contenu : elle ne peut rester ni déverrouillée ni dévoilée
+    const row = await saveToupet({
+      text: nextText, image_url,
+      ...(empty ? { unlocked: false, revealed: false, revealed_at: null } : {}),
+    }, req.user.username);
+    res.json(toupetAdminView(row));
+  } catch (e) { res.status(e.status || 500).json({ error: friendlyDbError(e) }); }
+});
+
+// Déverrouiller (elle se met en surbrillance) / reverrouiller
+app.post('/bingo/admin/toupet/unlock', requireModule('bingo.admin'), async (req, res) => {
+  try {
+    const unlocked = !!req.body?.unlocked;
+    const cur = await getToupet();
+    if (cur.revealed) return res.status(409).json({ error: 'Déjà dévoilée : remets-la face cachée d\'abord' });
+    if (unlocked && !cur.text && !cur.image_url) return res.status(400).json({ error: 'Ajoute du texte ou une image avant de la déverrouiller' });
+    res.json(toupetAdminView(await saveToupet({ unlocked }, req.user.username)));
+  } catch (e) { res.status(500).json({ error: friendlyDbError(e) }); }
+});
+
+// Remettre face cachée (clic par erreur, ou nouvelle partie) : elle redevient verrouillée
+app.post('/bingo/admin/toupet/reset', requireModule('bingo.admin'), async (req, res) => {
+  try {
+    res.json(toupetAdminView(await saveToupet({ unlocked: false, revealed: false, revealed_at: null }, req.user.username)));
+  } catch (e) { res.status(500).json({ error: friendlyDbError(e) }); }
+});
+
+// Le streamer la dévoile LUI-MÊME — seulement si un admin l'a déverrouillée et si la grille est ouverte
+app.post('/bingo/toupet/reveal', requireModule('bingo.stream'), async (req, res) => {
+  try {
+    if (!(await getBingoActive())) return res.status(403).json({ error: "La grille n'est pas ouverte" });
+    const t = await getToupet();
+    if (t.revealed) return res.json({ text: t.text || null, image_url: t.image_url || null, revealed_at: t.revealed_at });
+    if (!t.unlocked) return res.status(403).json({ error: "Cette carte n'est pas encore déverrouillée" });
+    if (!t.text && !t.image_url) return res.status(404).json({ error: "Rien n'a été prévu sur cette carte" });
+    const revealed_at = new Date().toISOString();
+    await saveToupet({ revealed: true, revealed_at }, req.user.username);
+    res.json({ text: t.text || null, image_url: t.image_url || null, revealed_at });
+  } catch (e) { res.status(500).json({ error: friendlyDbError(e) }); }
 });
 
 // ─── Sondage : quel gage pour le toupet suprême ? ─────────────────────────────
@@ -1094,7 +1193,7 @@ app.put('/admin/bingo-settings', requireModule('settings.bingo'), async (req, re
   } catch (e) { res.status(500).json({ error: friendlyDbError(e) }); }
 });
 
-// Images : puzzle (découpée sur le dos des cases), gage (répétée sur chaque gage), full (toupet suprême)
+// Images : puzzle (découpée sur le dos des cases), gage (répétée sur chaque gage), full (gage suprême), toupet (toupet suprême)
 app.put('/admin/bingo-images/:slot', requireModule('settings.bingo'), async (req, res) => {
   try {
     const slot = req.params.slot;
