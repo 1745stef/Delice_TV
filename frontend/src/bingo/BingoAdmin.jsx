@@ -158,7 +158,6 @@ export default function BingoAdmin({ onPreview }) {
 
   const { cols, rows, showFull } = grid;
   const total = cols * rows;
-  const extraRows = showFull ? 1.7 : 1;
   const revealedCount = Object.values(cells).filter(c => c.revealed && c.position < total).length;
   const gagesSet = lines.filter(l => hasContent(gages[l.key])).length;
   const preview = form && !form.removeImage ? (form.newImage?.preview || form.image_url) : null;
@@ -248,13 +247,14 @@ export default function BingoAdmin({ onPreview }) {
       </div>
 
       {/* Grille étendue : gages à droite (lignes), en bas (colonnes), coin bas-droit (diagonale),
-          puis le gage suprême sur toute la largeur. Le toupet suprême est une carte à part, à gauche de la grille.
-          S'adapte à la place disponible : aucun défilement. */}
+          puis le gage suprême sur toute la largeur (masquer ce gage ne change jamais la taille de la grille).
+          Le toupet suprême est une carte À PART, posée à droite de la légende OBS (en dessous sur mobile) :
+          elle n'a aucune influence sur la taille de la grille. S'adapte à la place disponible : aucun défilement. */}
       <div className="bingo-body">
       <aside className="bingo-legend"><ObsLegend /></aside>
+      {renderToupet()}
       <div className="bingo-stage">
-        <div className="bingo-main" style={{ '--cols': cols, '--rows': rows, '--ccols': cols + 1, '--crows': rows + 1, '--extra-rows': extraRows }}>
-          {renderToupet()}
+        <div className="bingo-main" style={{ '--cols': cols, '--rows': rows, '--ccols': cols + 1, '--crows': rows + 1 }}>
           <div className="bingo-grid">
             {Array.from({ length: rows + 1 }, (_, r) =>
               Array.from({ length: cols + 1 }, (_, c) => {

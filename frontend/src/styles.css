@@ -229,15 +229,15 @@ select.input { cursor: pointer; }
 .bingo-live-dot.on { background: var(--gold-light); box-shadow: 0 0 0 3px rgba(243,217,122,.25), 0 0 10px rgba(243,217,122,.7); }
 
 /* La « scène » prend tout l'espace restant ; --s = la plus grande taille de case qui tient à la fois
-   en largeur et en hauteur (cqw / cqh = taille de la scène). Le toupet suprême est une carte À PART,
-   de la même taille --s, placée à gauche de la grille (donc +1 case en largeur dans le calcul). */
+   en largeur et en hauteur (cqw / cqh = taille de la scène). Masquer le gage suprême ne change PAS ce calcul :
+   la grille garde toujours la même taille (la dernière rangée reste réservée, juste vide). */
 .bingo-stage { flex: 1; min-height: 0; min-width: 0; container-type: size; display: flex; align-items: center; justify-content: center; }
 .bingo-main {
   --gap: 8px;
-  /* largeur : 1 (toupet) + (cols + 1) (grille + colonne des gages) cases · hauteur : (rows + 1) + carte pleine (0,7) */
+  /* largeur : (cols + 1) cases (grille + colonne des gages) · hauteur : (rows + 1) + le gage suprême (0,7 case) */
   --s: max(24px, min(
-    calc((100cqw - (var(--cols, 5) + 1) * var(--gap)) / (var(--cols, 5) + 2)),
-    calc((100cqh - (var(--rows, 5) + 1) * var(--gap)) / (var(--rows, 5) + var(--extra-rows, 1.7)))
+    calc((100cqw - var(--cols, 5) * var(--gap)) / (var(--cols, 5) + 1)),
+    calc((100cqh - (var(--rows, 5) + 1) * var(--gap)) / (var(--rows, 5) + 1.7))
   ));
   display: flex;
   align-items: center;
@@ -813,8 +813,11 @@ select.input { cursor: pointer; }
 @media (max-width: 600px) { .poll-grid { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .poll-bar span, .poll-card.clickable { transition: none; } }
 
-/* ═══ Toupet suprême : carte à part, indépendante du Bingo (aucun texte dessus) ═══ */
-.toupet-card { width: var(--s, 80px); height: var(--s, 80px); flex: none; }
+/* ═══ Toupet suprême : carte à part, indépendante du Bingo (aucun texte dessus) ═══
+   Vraiment à part : elle n'est plus dimensionnée d'après la taille des cases de la grille (--s),
+   pour ne jamais influencer la taille de celle-ci. Posée à droite de la légende OBS (vue admin),
+   ou en tête de grille côté joueur ; en dessous sur mobile. */
+.toupet-card { width: clamp(64px, 9vw, 120px); height: clamp(64px, 9vw, 120px); flex: none; }
 
 /* Dos : nu, sans ornement ni étiquette (on ne doit rien deviner) */
 .toupet-card.back {
@@ -835,6 +838,5 @@ select.input { cursor: pointer; }
 .toupet-card.admin.unveiled { border-color: var(--gold-light); }
 
 @media (max-width: 700px) {
-  .bingo-main { flex-direction: row; gap: 6px; }
-  .toupet-card { width: var(--s, 52px); height: var(--s, 52px); }
+  .toupet-card { width: clamp(48px, 16vw, 72px); height: clamp(48px, 16vw, 72px); }
 }

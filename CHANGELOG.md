@@ -2,6 +2,16 @@
 
 Format : [semver](https://semver.org/) — MAJEUR.MINEUR.CORRECTIF
 
+## [2.6.2]
+### Corrigé
+- **Masquer le Gage suprême ne redimensionne plus la grille.** La grille garde toujours la même taille, que cette carte soit affichée ou non (la dernière rangée reste réservée, simplement vide quand elle est masquée) — elle ne chevauche donc plus le bandeau de Gestion au-dessus.
+
+### Modifié
+- **Le toupet suprême est déplacé** : il n'est plus collé à gauche de la grille. Vue admin : il est maintenant posé **à droite de la légende OBS** (en dessous d'elle sur mobile). Vue joueur : il forme sa propre carte, distincte de la grille. Dans les deux cas, sa taille ne dépend plus de celle des cases et n'influence plus la taille de la grille.
+
+### Mise à jour
+- Frontend seulement (aucun changement de base ni de backend) : redéployer le frontend.
+
 ## [2.6.1]
 ### Ajouté
 - **Gestion → Bingo : « Afficher le Gage suprême »** — une case à cocher qui masque ou affiche cette carte **pour tout le monde** (joueurs et admins), au besoin. Son contenu n'est jamais effacé : le masquer puis le réafficher le retrouve tel quel. La place qu'elle occupait est reprise par la grille pendant qu'elle est masquée.

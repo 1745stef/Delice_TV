@@ -231,7 +231,6 @@ export default function BingoPlayer({ readOnly = false }) {
   // Apparition : plus la carte est loin du centre de la grille (gages inclus), plus elle apparaît tard
   const cx = cols / 2, cy = (rows + 1) / 2;
   const delayAt = (r, c) => Math.round(Math.hypot(c - cx, r - cy) * 70);
-  const extraRows = showFull ? 1.7 : 1;   // gage suprême masqué : pas de case en plus à prévoir
 
   const gridStyle = {
     '--cols': cols, '--rows': rows, '--ccols': cols + 1, '--crows': rows + 1,
@@ -240,7 +239,6 @@ export default function BingoPlayer({ readOnly = false }) {
     ...(images.gage ? { '--gage-img': cssUrl(images.gage) } : {}),
     ...(images.full ? { '--full-img': cssUrl(images.full) } : {}),
     ...(images.toupet ? { '--toupet-img': cssUrl(images.toupet) } : {}),
-    '--extra-rows': extraRows,
   };
 
   const renderCell = (pos, baseStyle) => {
@@ -340,12 +338,14 @@ export default function BingoPlayer({ readOnly = false }) {
             {live ? 'En direct' : 'Connexion…'} · {revealedCount} / {total} cases révélées
           </div>
 
-          {/* Tout tient à l'écran, sans défilement : la grille s'adapte à la place disponible.
-              Cartes gage : colonne de droite (lignes), rangée du bas (colonnes), coin (diagonale),
-              puis le gage suprême sur toute la largeur, tout en bas. Le toupet suprême est à gauche de la grille. */}
-          <div className="bingo-stage">
+          {/* Tout tient à l'écran, sans défilement : la grille s'adapte à la place disponible, et masquer le
+              gage suprême ne change jamais sa taille. Cartes gage : colonne de droite (lignes), rangée du bas
+              (colonnes), coin (diagonale), puis le gage suprême sur toute la largeur, tout en bas. Le toupet
+              suprême est une carte À PART (en dessous sur mobile) : elle n'influence pas la taille de la grille. */}
+          <div className="bingo-body">
+            {renderToupet({ '--d': `${delayAt(0, -1)}ms` })}
+            <div className="bingo-stage">
             <div className={`bingo-main${intro ? ' intro' : ''}`} style={gridStyle}>
-              {renderToupet({ '--d': `${delayAt(0, -1)}ms` })}
               <div className="bingo-grid">
                 {Array.from({ length: rows + 1 }, (_, r) =>
                   Array.from({ length: cols + 1 }, (_, c) => {
@@ -358,6 +358,7 @@ export default function BingoPlayer({ readOnly = false }) {
                 ).flat()}
                 {showFull && renderGage('full', { '--d': `${delayAt(rows + 1, cols / 2)}ms` })}
               </div>
+            </div>
             </div>
           </div>
         </>
