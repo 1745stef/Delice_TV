@@ -281,7 +281,7 @@ export default function BingoPlayer({ readOnly = false }) {
     }
     const canClick = toupet.unlocked && !readOnly && !busyToupet;
     return (
-      <button key="toupet" style={style} aria-label="Carte cachée" disabled={!canClick} onClick={revealToupet}
+      <button key="toupet" style={{ ...style, ...(images.toupet ? { '--toupet-img': cssUrl(images.toupet) } : {}) }} aria-label="Carte cachée" disabled={!canClick} onClick={revealToupet}
         className={`gage-card toupet-card back${images.toupet ? ' img' : ''}${toupet.unlocked ? ' ready' : ''}${busyToupet ? ' busy' : ''}`} />
     );
   };
