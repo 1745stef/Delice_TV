@@ -23,7 +23,7 @@ function readImage(file) {
 // Les gages, eux, sont dévoilés par le streamer lui-même quand la ligne est réalisée.
 // Tout tient à l'écran, sans défilement.
 export default function BingoAdmin({ onPreview }) {
-  const [grid, setGrid]       = useState({ cols: 5, rows: 5 });
+  const [grid, setGrid]       = useState({ cols: 5, rows: 5, showFull: true });
   const [active, setActive]   = useState(false);   // grille ouverte aux joueurs ?
   const [toggling, setToggling] = useState(false);
   const [cells, setCells]     = useState({});
@@ -39,7 +39,7 @@ export default function BingoAdmin({ onPreview }) {
   const load = useCallback(async () => {
     try {
       const d = await bingoApi.adminCells();
-      setGrid({ cols: d.cols, rows: d.rows });
+      setGrid({ cols: d.cols, rows: d.rows, showFull: d.showFull !== false });
       setActive(!!d.active);
       setCells(Object.fromEntries(d.cells.map(c => [c.position, c])));
       setGages(Object.fromEntries((d.gages || []).map(g => [g.line_key, g])));
@@ -156,8 +156,9 @@ export default function BingoAdmin({ onPreview }) {
 
   if (loading) return <div className="loading">Chargement...</div>;
 
-  const { cols, rows } = grid;
+  const { cols, rows, showFull } = grid;
   const total = cols * rows;
+  const extraRows = showFull ? 1.7 : 1;
   const revealedCount = Object.values(cells).filter(c => c.revealed && c.position < total).length;
   const gagesSet = lines.filter(l => hasContent(gages[l.key])).length;
   const preview = form && !form.removeImage ? (form.newImage?.preview || form.image_url) : null;
@@ -252,7 +253,7 @@ export default function BingoAdmin({ onPreview }) {
       <div className="bingo-body">
       <aside className="bingo-legend"><ObsLegend /></aside>
       <div className="bingo-stage">
-        <div className="bingo-main" style={{ '--cols': cols, '--rows': rows, '--ccols': cols + 1, '--crows': rows + 1 }}>
+        <div className="bingo-main" style={{ '--cols': cols, '--rows': rows, '--ccols': cols + 1, '--crows': rows + 1, '--extra-rows': extraRows }}>
           {renderToupet()}
           <div className="bingo-grid">
             {Array.from({ length: rows + 1 }, (_, r) =>
@@ -263,7 +264,7 @@ export default function BingoAdmin({ onPreview }) {
                 return renderGage('diag');
               })
             ).flat()}
-            {renderGage('full')}
+            {showFull && renderGage('full')}
           </div>
         </div>
       </div>

@@ -558,13 +558,14 @@ const BINGO_IMAGE_SLOTS = {   // casse-tête (dos des cases), dos des gages, dos
 };
 
 async function getBingoConfig() {
-  const keys = ['bingo_cols', 'bingo_rows', ...Object.values(BINGO_IMAGE_SLOTS)];
+  const keys = ['bingo_cols', 'bingo_rows', 'bingo_show_full', ...Object.values(BINGO_IMAGE_SLOTS)];
   const { data } = await supabase.from('delice_settings').select('*').in('key', keys);
   const m = {};
   (data || []).forEach(r => { m[r.key] = r.value; });
   return {
     cols: clampInt(m['bingo_cols'], 1, 10, 5),
     rows: clampInt(m['bingo_rows'], 1, 10, 5),
+    showFull: m['bingo_show_full'] !== 'false',   // visible par défaut
     images: Object.fromEntries(Object.entries(BINGO_IMAGE_SLOTS).map(([slot, key]) => [slot, m[key] || null])),
   };
 }
@@ -635,9 +636,9 @@ async function bingoUploadImage(prefix, image, folder = 'bingo') {
 
 // Vue joueur : SEULEMENT les cases révélées et les gages déjà dévoilés, et seulement si la grille est ouverte
 app.get('/bingo/player', requireModule('bingo.view', 'bingo.stream', 'bingo.admin'), withBingoCfg, async (req, res) => {
-  const { cols, rows, images } = req.bingoCfg;
+  const { cols, rows, images, showFull } = req.bingoCfg;
   const active = await getBingoActive();
-  if (!active) return res.json({ cols, rows, images, active: false, cells: [], gages: [] });
+  if (!active) return res.json({ cols, rows, images, showFull, active: false, cells: [], gages: [] });
 
   const [cellsRes, gagesRes] = await Promise.all([
     supabase.from('bingo_public').select('position, text, image_url, revealed_at'),
@@ -650,15 +651,15 @@ app.get('/bingo/player', requireModule('bingo.view', 'bingo.stream', 'bingo.admi
   try { toupet = toupetState(await getToupet()); } catch (e) { console.error('bingo_toupet :', e.message); }   // SQL pas à jour ?
   const keys = bingoGageKeys(req.bingoCfg);
   res.json({
-    cols, rows, images, active: true, toupet,
+    cols, rows, images, showFull, active: true, toupet,
     cells:  (cellsRes.data || []).filter(c => c.position < cols * rows),
-    gages:  (gagesRes.data || []).filter(g => keys.has(g.line_key)),
+    gages:  (gagesRes.data || []).filter(g => keys.has(g.line_key) && (showFull || g.line_key !== 'full')),
   });
 });
 
 // Vue admin : toutes les cases
 app.get('/bingo/admin', requireModule('bingo.admin'), withBingoCfg, async (req, res) => {
-  const { cols, rows } = req.bingoCfg;
+  const { cols, rows, showFull } = req.bingoCfg;
   const { data, error } = await supabase.from('bingo_cells').select('*');
   if (error) return res.status(500).json({ error: error.message });
   const gagesRes = await supabase.from('bingo_gages').select('*');
@@ -666,9 +667,9 @@ app.get('/bingo/admin', requireModule('bingo.admin'), withBingoCfg, async (req, 
   let toupet = toupetAdminView({});
   try { toupet = toupetAdminView(await getToupet()); } catch (e) { console.error('bingo_toupet :', e.message); }   // SQL pas à jour ?
   const keys = bingoGageKeys(req.bingoCfg);
-  res.json({ cols, rows, active: await getBingoActive(), toupet,
+  res.json({ cols, rows, showFull, active: await getBingoActive(), toupet,
              cells:  (data || []).filter(c => c.position < cols * rows),
-             gages:  (gagesRes.data || []).filter(g => keys.has(g.line_key)) });
+             gages:  (gagesRes.data || []).filter(g => keys.has(g.line_key) && (showFull || g.line_key !== 'full')) });
 });
 
 // Ouvrir / fermer la grille aux joueurs (admin)
@@ -1181,10 +1182,11 @@ app.get('/admin/bingo-settings', requireModule('settings.bingo'), async (req, re
 
 app.put('/admin/bingo-settings', requireModule('settings.bingo'), async (req, res) => {
   try {
-    const { cols, rows } = req.body || {};
+    const { cols, rows, show_full } = req.body || {};
     const updates = [];
     if (cols !== undefined) updates.push({ key: 'bingo_cols', value: String(clampInt(cols, 1, 10, 5)) });
     if (rows !== undefined) updates.push({ key: 'bingo_rows', value: String(clampInt(rows, 1, 10, 5)) });
+    if (show_full !== undefined) updates.push({ key: 'bingo_show_full', value: show_full ? 'true' : 'false' });
     for (const u of updates) {
       const { error } = await supabase.from('delice_settings').upsert(u, { onConflict: 'key' });
       if (error) return res.status(500).json({ error: friendlyDbError(error) });

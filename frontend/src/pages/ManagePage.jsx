@@ -334,7 +334,7 @@ function BingoTab() {
 
   const save = async () => {
     try {
-      const upd = await adminApi.saveBingoSettings({ cols: cfg.cols, rows: cfg.rows });
+      const upd = await adminApi.saveBingoSettings({ cols: cfg.cols, rows: cfg.rows, show_full: cfg.showFull });
       setCfg(upd);
       setSaved(true); setError(null);
       setTimeout(() => setSaved(false), 2500);
@@ -355,6 +355,13 @@ function BingoTab() {
         </div>
         <span className="hint">La diagonale n'existe que si la grille est carrée. Les cases hors de la nouvelle grille sont masquées (pas effacées). L'image du casse-tête se redécoupe toute seule.</span>
       </div>
+
+      <label className="check" style={{ marginTop: 4 }}>
+        <input type="checkbox" checked={cfg.showFull} onChange={e => setCfg(c => ({ ...c, showFull: e.target.checked }))} />
+        Afficher le Gage suprême
+      </label>
+      <span className="hint">Masque ou affiche cette carte pour tout le monde (joueurs et admins), au besoin — sans effacer son contenu.</span>
+
       {error && <div className="error-box" onClick={() => setError(null)}>{error} ✕</div>}
       <div className="modal-actions">
         {saved && <span className="saved">✓ Enregistré</span>}

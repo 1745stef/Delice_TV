@@ -111,7 +111,7 @@ export default function BingoPlayer({ readOnly = false }) {
   const load = useCallback(async (celebrate = false) => {
     try {
       const d = await bingoApi.player();
-      setGrid({ cols: d.cols, rows: d.rows });
+      setGrid({ cols: d.cols, rows: d.rows, showFull: d.showFull !== false });
       setImages(d.images || {});
       setCells(Object.fromEntries(d.cells.map(c => [c.position, c])));
       setGages(Object.fromEntries((d.gages || []).map(g => [g.line_key, g])));
@@ -225,12 +225,13 @@ export default function BingoPlayer({ readOnly = false }) {
 
   if (loading) return <div className="loading">Chargement...</div>;
 
-  const { cols, rows } = grid;
+  const { cols, rows, showFull = true } = grid;
   const total = cols * rows;
   const revealedCount = Object.keys(cells).filter(k => Number(k) < total).length;
   // Apparition : plus la carte est loin du centre de la grille (gages inclus), plus elle apparaît tard
   const cx = cols / 2, cy = (rows + 1) / 2;
   const delayAt = (r, c) => Math.round(Math.hypot(c - cx, r - cy) * 70);
+  const extraRows = showFull ? 1.7 : 1;   // gage suprême masqué : pas de case en plus à prévoir
 
   const gridStyle = {
     '--cols': cols, '--rows': rows, '--ccols': cols + 1, '--crows': rows + 1,
@@ -239,6 +240,7 @@ export default function BingoPlayer({ readOnly = false }) {
     ...(images.gage ? { '--gage-img': cssUrl(images.gage) } : {}),
     ...(images.full ? { '--full-img': cssUrl(images.full) } : {}),
     ...(images.toupet ? { '--toupet-img': cssUrl(images.toupet) } : {}),
+    '--extra-rows': extraRows,
   };
 
   const renderCell = (pos, baseStyle) => {
@@ -354,7 +356,7 @@ export default function BingoPlayer({ readOnly = false }) {
                     return renderGage('diag', style);
                   })
                 ).flat()}
-                {renderGage('full', { '--d': `${delayAt(rows + 1, cols / 2)}ms` })}
+                {showFull && renderGage('full', { '--d': `${delayAt(rows + 1, cols / 2)}ms` })}
               </div>
             </div>
           </div>

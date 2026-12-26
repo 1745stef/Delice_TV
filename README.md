@@ -114,6 +114,7 @@ Un admin du Bingo clique sur **🔊 Son OBS** : le son se joue dans l'OBS du str
 - **Gages** : une carte au bout de chaque ligne (à droite), sous chaque colonne (en bas) et dans le coin pour la diagonale haut-gauche → bas-droite (grille carrée seulement). Les admins écrivent chaque gage (texte et/ou image).
 - Une ligne est **réalisée** quand toutes ses cases sont révélées. Le streamer clique alors sur le dos de la carte : elle se retourne, pour tout le monde en direct. Le serveur refuse le clic sinon.
 - **Gage suprême** : la case supplémentaire tout en bas. Elle ne se dévoile que lorsque **toutes** les cases de la grille sont révélées.
+  Gestion → Bingo propose aussi de la **masquer entièrement** (joueurs et admins) si elle ne sert pas pour une partie — sans perdre son contenu.
 - **Toupet suprême** : une carte à part, à côté de la grille, indépendante du Bingo. Les admins écrivent son contenu puis la **déverrouillent** au moment opportun (elle se met en surbrillance, sans rien révéler) ; le streamer la dévoile en cliquant dessus.
 - **Dos des cartes** (Gestion → Bingo) : une image découpée en **casse-tête** sur les cases cachées, une image **répétée** sur chaque gage, et une image **unique** sur le toupet suprême. Les images sont toujours affichées **en entier et centrées** (jamais coupées) ; si leurs proportions diffèrent de celles de la carte, du velours rouge complète les bords.
 - Un admin peut remettre un gage face cachée (clic par erreur). Fermer la grille ramène tout le monde à l'écran d'attente.

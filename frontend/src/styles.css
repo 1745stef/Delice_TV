@@ -237,7 +237,7 @@ select.input { cursor: pointer; }
   /* largeur : 1 (toupet) + (cols + 1) (grille + colonne des gages) cases · hauteur : (rows + 1) + carte pleine (0,7) */
   --s: max(24px, min(
     calc((100cqw - (var(--cols, 5) + 1) * var(--gap)) / (var(--cols, 5) + 2)),
-    calc((100cqh - (var(--rows, 5) + 1) * var(--gap)) / (var(--rows, 5) + 1.7))
+    calc((100cqh - (var(--rows, 5) + 1) * var(--gap)) / (var(--rows, 5) + var(--extra-rows, 1.7)))
   ));
   display: flex;
   align-items: center;

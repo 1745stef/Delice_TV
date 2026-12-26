@@ -2,6 +2,14 @@
 
 Format : [semver](https://semver.org/) — MAJEUR.MINEUR.CORRECTIF
 
+## [2.6.1]
+### Ajouté
+- **Gestion → Bingo : « Afficher le Gage suprême »** — une case à cocher qui masque ou affiche cette carte **pour tout le monde** (joueurs et admins), au besoin. Son contenu n'est jamais effacé : le masquer puis le réafficher le retrouve tel quel. La place qu'elle occupait est reprise par la grille pendant qu'elle est masquée.
+
+### Mise à jour
+- Aucune mise à jour de base : le réglage utilise la table `delice_settings` existante.
+- Redéployer le backend et le frontend.
+
 ## [2.6.0]
 ### Ajouté
 - **Toupet suprême** : une nouvelle carte, à droite de l'encadré OBS (donc à gauche de la grille), **indépendante du Bingo** — pas de ligne à compléter, elle ne compte dans aucune case révélée.
