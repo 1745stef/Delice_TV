@@ -817,7 +817,7 @@ select.input { cursor: pointer; }
    Vraiment à part : elle n'est plus dimensionnée d'après la taille des cases de la grille (--s),
    pour ne jamais influencer la taille de celle-ci. Posée à droite de la légende OBS (vue admin),
    ou en tête de grille côté joueur ; en dessous sur mobile. */
-.toupet-card { width: clamp(64px, 9vw, 120px); height: clamp(64px, 9vw, 120px); flex: none; }
+.toupet-card { width: clamp(80px, 11.25vw, 150px); height: clamp(80px, 11.25vw, 150px); flex: none; }
 
 /* Dos : nu, sans ornement ni étiquette (on ne doit rien deviner) */
 .toupet-card.back {
@@ -838,5 +838,5 @@ select.input { cursor: pointer; }
 .toupet-card.admin.unveiled { border-color: var(--gold-light); }
 
 @media (max-width: 700px) {
-  .toupet-card { width: clamp(48px, 16vw, 72px); height: clamp(48px, 16vw, 72px); }
+  .toupet-card { width: clamp(60px, 20vw, 90px); height: clamp(60px, 20vw, 90px); }
 }

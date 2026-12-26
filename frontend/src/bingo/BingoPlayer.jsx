@@ -40,7 +40,24 @@ const cssUrl = (u) => `url("${String(u).replace(/"/g, '%22')}")`;
 // readOnly : on ne peut pas dévoiler un gage (aperçu d'un admin, ou simple spectateur).
 export default function BingoPlayer({ readOnly = false }) {
   const [grid, setGrid]       = useState({ cols: 5, rows: 5 });
+  const bingoBodyRef = useRef(null);
+  const [toupetSize, setToupetSize] = useState(null);
   const [cells, setCells]     = useState({});   // position -> { position, text, image_url, revealed_at }
+  useEffect(() => {
+    const body = bingoBodyRef.current;
+    if (!body || typeof ResizeObserver === 'undefined') return;
+    const updateToupetSize = () => {
+      const tile = body.querySelector('.bingo-tile');
+      if (!tile) return;
+      const size = tile.getBoundingClientRect().width * 1.75;
+      if (size > 0) setToupetSize(size);
+    };
+    const stage = body.querySelector('.bingo-stage');
+    const observer = new ResizeObserver(updateToupetSize);
+    if (stage) observer.observe(stage);
+    updateToupetSize();
+    return () => observer.disconnect();
+  }, [grid.cols, grid.rows]);
   const [gages, setGages]     = useState({});   // line_key -> { line_key, text, image_url, revealed_at }
   const [images, setImages]   = useState({});   // { puzzle, gage, full } : adresses des images des dos de cartes
   const [active, setActive]   = useState(false);
@@ -342,8 +359,8 @@ export default function BingoPlayer({ readOnly = false }) {
               gage suprême ne change jamais sa taille. Cartes gage : colonne de droite (lignes), rangée du bas
               (colonnes), coin (diagonale), puis le gage suprême sur toute la largeur, tout en bas. Le toupet
               suprême est une carte À PART (en dessous sur mobile) : elle n'influence pas la taille de la grille. */}
-          <div className="bingo-body">
-            {renderToupet({ '--d': `${delayAt(0, -1)}ms` })}
+          <div className="bingo-body" ref={bingoBodyRef}>
+            {renderToupet({ '--d': `${delayAt(0, -1)}ms`, ...(toupetSize ? { width: `${toupetSize}px`, height: `${toupetSize}px` } : {}) })}
             <div className="bingo-stage">
             <div className={`bingo-main${intro ? ' intro' : ''}`} style={gridStyle}>
               <div className="bingo-grid">
